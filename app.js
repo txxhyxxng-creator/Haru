@@ -35,7 +35,7 @@ function normalize(o){var d=defaultState();if(!o||typeof o!=='object'||Array.isA
   return o;}
 function loadLocal(){try{return normalize(JSON.parse(localStorage.getItem(LS_KEY)));}catch(e){return defaultState();}}
 var S=loadLocal();
-var ui={tab:'today',date:today(),todayScope:'study',subjectId:null,studyManage:false,planDate:today()};
+var ui={tab:'today',date:today(),todayScope:'study',subjectId:null,studyManage:false,planDate:today(),planTransfer:null};
 var fb={ready:false,checked:false,user:null,doc:null,unsub:null,timer:null,syncing:null,loading:false,error:false,deleting:false,withdrawing:false};
 var push={enabled:false,busy:false};
 
@@ -106,6 +106,9 @@ var icons={
   close:'<path d="m6 6 12 12M18 6 6 18"/>',
   clock:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
   play:'<path d="m9 6 9 6-9 6Z"/>',
+  more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  copy:'<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M4 15V6a2 2 0 0 1 2-2h9"/>',
+  move:'<path d="M4 12h15m-5-5 5 5-5 5"/>',
   left:'<path d="m14 6-6 6 6 6"/>',
   right:'<path d="m10 6 6 6-6 6"/>',
   bell:'<path d="M18 9a6 6 0 0 0-12 0c0 6-2 6-2 8h16c0-2-2-2-2-8m-8 11a2 2 0 0 0 4 0"/>',
@@ -205,7 +208,7 @@ function initFirebase(){
 }
 function onUser(user){
   if(fb.user&&(!user||user.uid!==fb.user.uid)){
-    closeSheet();closeDay();ui.tab='today';ui.todayScope='study';ui.subjectId=null;ui.studyManage=false;ui.planDate=today();
+    ui.planTransfer=null;closeSheet();closeDay();ui.tab='today';ui.todayScope='study';ui.subjectId=null;ui.studyManage=false;ui.planDate=today();
   }
   fb.user=user;fb.checked=true;
   if(fb.unsub){fb.unsub();fb.unsub=null;}
@@ -223,7 +226,7 @@ function onUser(user){
         first=false;fb.loading=false;fb.deleting=true;
         clearTimeout(fb.timer);fb.timer=null;
         clearAccountCopy(user.uid);
-        closeSheet();closeDay();render();return;
+        ui.planTransfer=null;closeSheet();closeDay();render();return;
       }
       if(first){
         first=false;fb.loading=false;localStorage.setItem(OWNER_KEY,user.uid);
@@ -536,6 +539,7 @@ function rowHtml(x,opt){
       (meta.length||x.ref.remindAt?'<span class="row-sub">'+esc(meta.join(' · '))+(x.ref.remindAt?' <span class="reminder">'+icon('bell')+' '+esc(x.ref.remindAt)+'</span>':'')+'</span>':'')+
     '</button>'+
     (x.kind==='plan'&&!opt.noPlay?'<button class="play" data-a="timerStart" data-subject="'+esc(x.ref.subjectId)+'" aria-label="타이머 시작">'+icon('play')+'</button>':'')+
+    (x.kind==='plan'&&opt.date?'<button class="plan-more" data-a="planMenu" data-id="'+esc(x.ref.id)+'" aria-label="'+esc(title)+' 더보기" aria-haspopup="dialog">'+icon('more')+'</button>':'')+
   '</div>';
 }
 function section(title,list,emptyMsg,addAct,mark){
@@ -611,13 +615,25 @@ function viewPlanCalendar(){
     weeks+=calendarWeek(days,entries,month,td);
   }
   return '<div class="head plan-head calendar-head"><h1 class="tab-title">과목 진도</h1><button class="btn new-item" data-a="manageStudies">'+icon('layers')+'학습 카테고리</button></div>'+
-    '<section class="plan-calendar" aria-label="학습 계획 달력">'+
+    (ui.planTransfer?planTransferPrompt():'')+
+    '<section class="plan-calendar" aria-label="학습 계획 달력"'+(ui.planTransfer?' aria-describedby="planTransferHint"':'')+'>'+
       '<div class="plan-toolbar"><div class="plan-prev"><button data-a="planMonthShift" data-n="-1" aria-label="이전 달">'+icon('left')+'</button>'+
         (ui.planDate!==td?'<button class="plan-today" data-a="planToday">오늘</button>':'')+'</div>'+
         '<h2 aria-live="polite">'+d.getFullYear()+'년 '+(d.getMonth()+1)+'월</h2>'+
         '<button data-a="planMonthShift" data-n="1" aria-label="다음 달">'+icon('right')+'</button></div>'+
       '<div class="plan-month"><div class="plan-weekdays" aria-hidden="true">'+headings+'</div>'+
         '<div class="plan-month-viewport"><div class="plan-month-grid">'+weeks+'</div></div></div></section>';
+}
+function planTransferPrompt(){
+  var request=ui.planTransfer,plan=byId(S.plans,request.id),subject=plan&&subj(plan.subjectId);
+  var copy=request.mode==='copy',title=copy?'계획 복제':'날짜 옮기기';
+  var message=subject?subject.name+' · '+planLabel(plan):'이 계획을 찾을 수 없어요.';
+  var days=plan?diffDays(planEnd(plan),plan.date)+1:1;
+  var hint=days>1?'새 시작일을 선택하세요. '+days+'일 일정이에요.':'달력에서 날짜를 선택하세요.';
+  return '<section class="plan-transfer" aria-labelledby="planTransferTitle">'+
+    '<span class="section-mark">'+icon(copy?'copy':'move')+'</span><div class="plan-transfer-copy">'+
+    '<h2 id="planTransferTitle" tabindex="-1" aria-describedby="planTransferHint">'+title+'</h2><p>'+esc(message)+'</p><p id="planTransferHint">'+hint+'</p></div>'+
+    '<button class="link" data-a="cancelPlanTransfer">취소</button></section>';
 }
 function switchPlanDate(date,pointer){
   var before=$('.plan-month-viewport'),direction=date>ui.planDate?1:-1;
@@ -890,7 +906,8 @@ function closeDay(pointer){
   var m=$('#day-modal'),dialog=m.querySelector('.day-dialog');
   function clear(){
     dayDate=null;dayContent='';m.hidden=true;m.innerHTML='';m.className='';
-    syncModalAccess();focusPlanDay();
+    syncModalAccess();
+    if(ui.planTransfer)focusPlanTransfer();else focusPlanDay();
   }
   if(!pointer||prefersReducedMotion()||!dialog.animate){clear();return;}
   if(m.classList.contains('day-closing'))return;
@@ -913,7 +930,8 @@ function clearSheet(m){
   m.hidden=true;m.innerHTML='';m.classList.remove('sheet-closing','sheet-over-day');sheetDel=null;
   syncModalAccess();
   var target=sheetTrigger&&document.contains(sheetTrigger)?sheetTrigger:$('#dayTitle');
-  if(target)target.focus({preventScroll:true});
+  if(ui.planTransfer&&!dayDate)focusPlanTransfer();
+  else if(target)target.focus({preventScroll:true});
   else if(ui.tab==='subjects'&&!ui.studyManage)focusPlanDay();
   sheetTrigger=null;
 }
@@ -1516,6 +1534,39 @@ document.addEventListener('pointerup',function(e){
 });
 document.addEventListener('pointercancel',function(e){if(subjectDrag&&subjectDrag.id===e.pointerId)endSubjectDrag(false);});
 function focusPlanDay(){var button=$('.plan-month-grid .plan-day[aria-pressed="true"]');if(button)button.focus({preventScroll:true});}
+function focusPlanTransfer(){var title=$('#planTransferTitle');if(title)title.focus();}
+function showPlanMenu(id,pointer,trigger){
+  var plan=byId(S.plans,id),subject=plan&&subj(plan.subjectId);
+  if(!dayDate||!subject)return;
+  var menu=[{mode:'move',label:'날짜 옮기기'},{mode:'copy',label:'계획 복제'}].map(function(option){
+    return '<button type="button" data-a="startPlanTransfer" data-mode="'+option.mode+'" data-id="'+esc(id)+'"><span class="section-mark">'+icon(option.mode)+'</span><span><b>'+option.label+'</b></span>'+icon('right')+'</button>';
+  }).join('');
+  openSheet(esc(subject.name+' · '+planLabel(plan)),'<div class="menu">'+menu+'</div>',null,null,null,null,{pointer:pointer,trigger:trigger});
+}
+function startPlanTransfer(id,mode,pointer){
+  if(!dayDate||!byId(S.plans,id)){closeSheet(pointer);toast('이 계획을 찾을 수 없어요.');return;}
+  ui.planTransfer={id:id,mode:mode,returnDate:dayDate};
+  render();closeSheet(pointer);closeDay(pointer);
+}
+function applyPlanTransfer(date){
+  var request=ui.planTransfer,plan=byId(S.plans,request.id),copy=request.mode==='copy';
+  ui.planTransfer=null;
+  if(!plan||!subj(plan.subjectId))return '이 계획을 찾을 수 없어요.';
+  if(!copy&&plan.date===date)return '이미 이 날짜에 있는 계획이에요.';
+  var end=addDays(date,diffDays(planEnd(plan),plan.date));
+  if(!validPlanDate(end))return '이 날짜에는 계획을 배치할 수 없어요.';
+  var target=copy?Object.assign({},plan,{id:uid(),done:false}):plan;
+  target.date=date;
+  if(end===date)delete target.endDate;else target.endDate=end;
+  if(copy)S.plans.push(target);
+  save();return copy?'계획을 복제했어요.':'계획을 옮겼어요.';
+}
+function cancelPlanTransfer(pointer){
+  if(!ui.planTransfer)return;
+  var date=ui.planTransfer.returnDate;
+  ui.planTransfer=null;
+  switchPlanDate(date,pointer);openDay(date,pointer);
+}
 function finishPlanRange(start,end){
   var first=start<end?start:end,last=start<end?end:start;
   switchPlanDate(first,true);focusPlanDay();
@@ -1525,6 +1576,7 @@ var A={
   tab:function(d,pointer){
     var changed=ui.tab!==d.tab;
     var returning=d.tab==='subjects'&&(ui.studyManage||ui.subjectId);
+    if(changed)ui.planTransfer=null;
     $('#tabbar').classList.toggle('tab-moving',pointer&&changed);
     ui.tab=d.tab;
     if(d.tab==='subjects'){ui.subjectId=null;ui.studyManage=false;}
@@ -1583,11 +1635,16 @@ var A={
   addPlan:function(d,pointer,trigger){
     planForm(null,{subjectId:d.subject||ui.subjectId,date:dayDate,pointer:pointer,trigger:trigger});
   },
+  planMenu:function(d,pointer,trigger){showPlanMenu(d.id,pointer,trigger);},
+  startPlanTransfer:function(d,pointer){startPlanTransfer(d.id,d.mode,pointer);},
+  cancelPlanTransfer:function(d,pointer){cancelPlanTransfer(pointer);},
   planDay:function(d,pointer,trigger){
     var origin=pointer&&trigger&&trigger.isConnected?trigger.getBoundingClientRect():null;
+    var message=ui.planTransfer?applyPlanTransfer(d.date):'';
     switchPlanDate(d.date,pointer);
     if(pointer)animateUi($('.plan-month-grid .plan-day[aria-pressed="true"] .plan-day-number'),[{transform:'scale(.96)'},{transform:'scale(1)'}],175);
     openDay(d.date,pointer,origin);
+    if(message)toast(message);
   },
   planMonthShift:function(d,pointer){
     var month=monthStart(ui.planDate,+d.n);
@@ -1596,7 +1653,7 @@ var A={
     $('[data-a="planMonthShift"][data-n="'+d.n+'"]').focus({preventScroll:true});
   },
   planToday:function(d,pointer){switchPlanDate(today(),pointer);focusPlanDay();},
-  manageStudies:function(d,pointer){ui.studyManage=true;renderScreen(pointer);$('[data-a="backPlanCalendar"]').focus();},
+  manageStudies:function(d,pointer){ui.planTransfer=null;ui.studyManage=true;renderScreen(pointer);$('[data-a="backPlanCalendar"]').focus();},
   backPlanCalendar:function(d,pointer){ui.studyManage=false;renderScreen(pointer);$('[data-a="manageStudies"]').focus();},
   addSubject:function(d){subjectForm(null,d.category);},
   sortSubject:function(d,pointer,trigger){
@@ -1657,7 +1714,7 @@ function paintPlanTouch(){
 document.addEventListener('touchstart',function(e){
   clearPlanTouch();
   var button=e.target.closest('.plan-day');
-  if(!button||e.touches.length!==1)return;
+  if(!button||ui.planTransfer||e.touches.length!==1)return;
   var touch=e.touches[0],date=button.dataset.date;
   planTouch={start:date,end:date,button:button,x:touch.clientX,y:touch.clientY,active:false,timer:setTimeout(function(){
     if(!document.contains(button)){clearPlanTouch();return;}
@@ -1694,6 +1751,7 @@ document.addEventListener('click',function(e){
 document.addEventListener('keydown',function(e){
   var modal=topModal();
   if(!modal){
+    if(e.key==='Escape'&&ui.planTransfer){e.preventDefault();cancelPlanTransfer();return;}
     var grip=e.target.closest('.subject-handle');
     if(grip&&(e.key==='ArrowUp'||e.key==='ArrowDown')){
       var tile=grip.parentNode,other=e.key==='ArrowUp'?tile.previousElementSibling:tile.nextElementSibling;
@@ -1755,7 +1813,7 @@ setInterval(function(){if(lastToday!==today()){followToday();if($('#modal').hidd
 if('serviceWorker' in navigator){
   navigator.serviceWorker.register('sw.js').then(refreshPush).catch(function(){});
   navigator.serviceWorker.addEventListener('message',function(e){
-    if(e.data==='planner-today'){closeSheet();closeDay();ui.tab='today';ui.date=today();ui.todayScope='life';render();window.scrollTo(0,0);}
+    if(e.data==='planner-today'){ui.planTransfer=null;closeSheet();closeDay();ui.tab='today';ui.date=today();ui.todayScope='life';render();window.scrollTo(0,0);}
   });
 }
 Array.prototype.forEach.call($('#tabbar').querySelectorAll('button'),function(b){b.querySelector('.ti').innerHTML=icon(b.dataset.tab);});

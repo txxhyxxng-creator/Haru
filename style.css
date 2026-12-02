@@ -295,6 +295,8 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .day-group .row-title { font-size: .9375rem; }
 .day-group .row-sub { font-size: .8125rem; }
 .day-group .play { background: rgba(255,255,255,.76); }
+.plan-more { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 14px; color: var(--accent-ink); }
+.plan-more svg { width: 18px; height: 18px; }
 .day-empty { flex: 1; display: grid; place-content: center; justify-items: center; align-items: center; gap: 8px; padding: 12px 0; color: var(--sub); }
 .day-empty p { margin: 0; font-size: .875rem; }
 .day-actions { display: flex; flex: none; flex-wrap: wrap; gap: 7px; padding-top: 12px; }
@@ -481,6 +483,13 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .subj .t small { max-width: 51%; text-align: right; font-size: .8125rem; color: var(--accent-ink); }
 .subj .m { font-size: .875rem; color: var(--sub); margin-top: 6px; }
 .calendar-head, .plan-calendar { max-width: 648px; margin-inline: auto; }
+.plan-transfer { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: start; gap: 9px; max-width: 648px; margin: 0 auto 12px; padding: 12px 13px; border: 1px solid #dce5fa; border-radius: 17px; background: #edf2ff; }
+.plan-transfer > .section-mark { background: white; }
+.plan-transfer-copy { min-width: 0; }
+.plan-transfer h2 { margin: 0 0 2px; color: var(--accent-ink); font-size: .9375rem; }
+.plan-transfer p { margin: 0; color: var(--sub); font-size: .8125rem; word-break: keep-all; overflow-wrap: anywhere; }
+.plan-transfer p + p { margin-top: 3px; }
+.plan-transfer .link { border-radius: 11px; padding-inline: 8px; }
 .plan-head .btn { padding-inline: 12px; }
 .plan-calendar { --plan-date-height: 36px; --plan-label-height: 18px; min-width: 0; padding: 11px 10px 9px; border: 1px solid #e8ecf4; border-radius: var(--panel-radius); background: white; }
 .plan-toolbar { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; }
@@ -665,6 +674,7 @@ body.timing #toast { bottom: calc(var(--tab-h) + var(--tab-bottom) + 77px); }
   .scope-option[aria-pressed="false"]:hover { background: var(--today-soft); }
   .subject-tile:hover { background: var(--block-fill, var(--accent-soft)); }
   .menu button:hover { background: var(--accent-soft); }
+  .plan-more:hover, .plan-transfer .link:hover { background: rgba(255,255,255,.76); }
   .plan-toolbar button:hover, .plan-day:not([aria-pressed="true"]):hover .plan-day-number { background: var(--surface); }
 }
 @media (min-width: 650px) {
