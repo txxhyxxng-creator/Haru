@@ -23,13 +23,14 @@
 
 기기에서 처음 연결하는 계정에 저장 데이터가 있으면 계정의 상태를 불러온다. 여러 기기에서 수정할 때는 문서 전체의 최신 버전이 채택된다.
 
-## 카카오 로그인과 문자 인증 활성화
+## 카카오 로그인 활성화
 
 1. 카카오디벨로퍼스에서 하루 앱의 **카카오 로그인**과 **OpenID Connect**를 켠다. REST API 키의 리디렉션 URI에 `https://haruplanner.vercel.app/__/auth/handler`를 추가한다. [카카오 로그인 설정](https://developers.kakao.com/docs/ko/kakaologin/prerequisite)
 2. Firebase Authentication에서 OpenID Connect 제공자를 **Authorization Code Flow**로 추가한다. ID는 `oidc.kakao`, 발급자 주소는 `https://kauth.kakao.com`다. Client ID에는 카카오 REST API 키를, Client Secret에는 카카오 클라이언트 시크릿을 입력한다. 시크릿은 콘솔에 입력한다. [Firebase OIDC 연동](https://firebase.google.com/docs/auth/web/openid-connect)
 3. Firebase Authentication 설정에서 로그인 제공자마다 별도 계정을 만들 수 있게 한다. Identity Platform 설정의 `signIn.allowDuplicateEmails`가 `true`인지 확인한다. Google과 카카오의 이메일 주소가 같아도 기록은 각각의 계정에 저장된다. [Identity Platform 계정 설정](https://docs.cloud.google.com/identity-platform/docs/reference/rest/v2/Config)
-4. Firebase 프로젝트에 Blaze 결제를 연결하고 Authentication에서 **전화번호** 제공자를 켠다. SMS 지역 정책은 대한민국(✓ `KR`)을 허용한다. 콘솔의 테스트 번호로 문자 등록, 다른 계정의 중복 번호 거절, 번호 변경을 검증한다. 실제 SMS 발송에는 요금이 적용된다. [Firebase 전화번호 인증](https://firebase.google.com/docs/auth/web/phone-auth) · [Firebase SMS 한도](https://firebase.google.com/docs/auth/limits)
-5. 카카오 로그인과 문자 인증이 준비되면 `firebase-config.js`에서 `kakaoProviderId`를 `oidc.kakao`로, `profileRequiredFrom`을 출시 시각(ISO 8601 UTC)으로 설정한다. 그 시각 이후 가입자는 닉네임과 번호 인증을 완료해야 한다. 기존 계정은 설정에서 정보를 등록할 수 있다. 서비스 워커 캐시 버전을 올리고 Vercel에 배포한 뒤 아이폰 홈 화면 앱에서 두 로그인 방법을 확인한다.
+4. 카카오 제공자가 준비되면 `firebase-config.js`에서 `kakaoProviderId`를 `oidc.kakao`로 설정한다. 처음 카카오로 로그인하면 닉네임을 등록한다. 서비스 워커 캐시 버전을 올려 Vercel에 배포한 뒤 아이폰 홈 화면 앱에서 두 로그인 방법과 계정별 기록을 확인한다.
+
+휴대폰 인증은 추후 SOLAPI로 연동한다. 카카오 로그인 배포에서는 `profileRequiredFrom`을 비워 둔다.
 
 ## 생활 항목 알림
 

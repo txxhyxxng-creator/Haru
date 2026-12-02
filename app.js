@@ -152,11 +152,14 @@ function adopt(json){try{S=normalize(JSON.parse(json));persistLocal();}catch(e){
 function configOk(){var c=window.FIREBASE_CONFIG;return !!(c&&c.apiKey&&c.projectId&&c.apiKey.indexOf('여기에')<0);}
 function kakaoProvider(){return (window.FIREBASE_CONFIG||{}).kakaoProviderId||'';}
 function profileCutoff(){return Date.parse((window.FIREBASE_CONFIG||{}).profileRequiredFrom||'');}
-function needsProfile(){
+function phoneEnrollmentRequired(user){
   var cutoff=profileCutoff();
-  if(!fb.user||!isFinite(cutoff))return false;
-  var created=Date.parse(fb.user.metadata.creationTime);
-  return !(created<cutoff)&&(!S.nickname||!fb.user.phoneNumber);
+  return isFinite(cutoff)&&!(Date.parse(user.metadata.creationTime)<cutoff);
+}
+function needsProfile(){
+  var user=fb.user,provider=kakaoProvider(),requirePhone=phoneEnrollmentRequired(user);
+  var requireNickname=requirePhone||(provider&&socialProvider(user)===provider);
+  return (requireNickname&&!S.nickname)||(requirePhone&&!user.phoneNumber);
 }
 function socialProvider(user){
   var providers=user.providerData.map(function(p){return p.providerId;});
@@ -562,9 +565,10 @@ function viewLogin(){
   return '<div class="login"><img class="logo" src="icons/icon-192.png" alt=""><h1>하루 (Haru)</h1>'+actions+'</div>';
 }
 function viewProfileGate(){
-  var nickname=!!S.nickname;
-  return '<div class="login"><h1>가입 정보 등록</h1><p>닉네임과 휴대폰 인증을 마치면 하루를 시작할 수 있어요.</p>'+
-    '<button class="btn primary block" data-a="'+(nickname?'editPhone':'editNickname')+'">'+(nickname?'휴대폰 인증':'닉네임 등록')+'</button>'+
+  var phone=phoneEnrollmentRequired(fb.user);
+  var next=phone&&S.nickname?'editPhone':'editNickname';
+  return '<div class="login"><h1>가입 정보 등록</h1><p>'+(phone?'닉네임과 휴대폰 인증을 마치면 하루를 시작할 수 있어요.':'닉네임을 등록하면 하루를 시작할 수 있어요.')+'</p>'+
+    '<button class="btn primary block" data-a="'+next+'">'+(next==='editPhone'?'휴대폰 인증':'닉네임 등록')+'</button>'+
     '<button class="btn block" data-a="logout">로그아웃</button></div>';
 }
 function render(){
