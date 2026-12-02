@@ -15,6 +15,7 @@ const assets = [
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/kakao-login.svg',
+  'icons/google-g.png',
 ];
 
 for (const asset of assets) {

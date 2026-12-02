@@ -559,7 +559,7 @@ function viewLogin(){
   var kakao=kakaoProvider();
   var actions=fb.ready?
     '<p>'+(kakao?'로그인 방법별로 계획과 기록을 저장해요.':'계정에 로그인하고 계획과 기록을 저장하세요.')+'</p><div class="social-actions">'+
-    '<button class="btn block" data-a="login" data-provider="google">Google 계정으로 로그인</button>'+
+    '<button class="google-login" data-a="login" data-provider="google"><img src="icons/google-g.png" width="18" height="18" alt=""><span>Google 계정으로 로그인</span></button>'+
     (kakao?'<button class="kakao-login" data-a="login" data-provider="kakao"><img src="icons/kakao-login.svg" width="224" height="46" alt="카카오 로그인"></button>':'')+'</div>':
     '<p>로그인 서비스에 연결할 수 없어요.</p><button class="btn block" data-a="retryAuth">다시 연결</button>';
   return '<div class="login"><img class="logo" src="icons/icon-192.png" alt=""><h1>하루 (Haru)</h1>'+actions+'</div>';

@@ -399,8 +399,20 @@ button.hrow .r { margin-inline-start: auto; }
 .login .logo { width: 76px; height: 76px; border-radius: 22px; margin-bottom: 15px; }
 .login p { color: var(--sub); font-size: .9rem; }
 .social-actions { display: grid; gap: 8px; max-width: 224px; margin: 18px auto 0; }
-.social-actions .btn { margin: 0; }
-.kakao-login { display: block; min-height: 46px; border-radius: 12px; }
+.social-actions button { min-height: 46px; border-radius: 12px; }
+.google-login {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border: 1px solid #747775;
+  background: #fff;
+  color: #1f1f1f;
+  font: 500 .875rem/1.25rem "Google Sans", Roboto, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+.google-login img { flex: none; width: 18px; height: 18px; object-fit: contain; }
+.kakao-login { display: block; }
 .kakao-login img { display: block; width: 100%; height: auto; }
 #toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tab-h) + var(--tab-bottom) + 14px); background: var(--text); color: white; font-size: .875rem; padding: 8px 14px; border-radius: 14px; z-index: 30; max-width: 90vw; text-align: center; pointer-events: none; }
 body.timing #toast { bottom: calc(var(--tab-h) + var(--tab-bottom) + 77px); }
@@ -409,6 +421,7 @@ body.timing #toast { bottom: calc(var(--tab-h) + var(--tab-bottom) + 77px); }
 .btn, .play, .chip, .scope-option, h2 button, .link.tint, #tabbar button, .x { transition: transform 150ms var(--ease-out); }
 :is(.btn, .play, .chip, .scope-option, h2 button, .link.tint, #tabbar button, .x):active:not(:disabled):not(:focus-visible) { transform: scale(.97); }
 @media (hover: hover) and (pointer: fine) {
+  .google-login:hover { background: #f8f9fa; }
   .week .day:not(.sel):hover, .week .nav:hover, #tabbar button:not([aria-current]):hover { background: var(--surface); }
   .scope-option[aria-pressed="false"]:hover { background: var(--today-soft); }
   .subj:hover { background: var(--block-fill, var(--accent-soft)); }
