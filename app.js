@@ -17,7 +17,7 @@ var BLOCK_COLORS={
 
 function defaultState(){return {v:1,updatedAt:0,
   categories:[{id:'c1',name:'공부',color:'#4F6EF7'},{id:'c2',name:'생활',color:'#22B07D'},{id:'c3',name:'운동',color:'#F2994A'}],
-  items:[],done:{},subjects:[],plans:[],sessions:[],ddays:[],timer:null};}
+  items:[],done:{},subjects:[],plans:[],sessions:[],ddays:[],timer:null,weekStart:0};}
 function normalize(o){var d=defaultState();if(!o||typeof o!=='object'||Array.isArray(o))return d;
   Object.keys(d).forEach(function(k){
     if(Array.isArray(d[k])&&!Array.isArray(o[k]))o[k]=d[k];
@@ -28,7 +28,7 @@ function normalize(o){var d=defaultState();if(!o||typeof o!=='object'||Array.isA
   return o;}
 function loadLocal(){try{return normalize(JSON.parse(localStorage.getItem(LS_KEY)));}catch(e){return defaultState();}}
 var S=loadLocal();
-var ui={tab:'today',date:today(),cat:'all',subjectId:null};
+var ui={tab:'today',date:today(),todayScope:'study',subjectId:null};
 var fb={ready:false,checked:false,user:null,doc:null,unsub:null,syncedAt:0,timer:null,syncing:null,loading:false,error:false};
 var push={enabled:false,busy:false};
 
@@ -44,6 +44,8 @@ function addDays(s,n){var d=parseYmd(s);d.setDate(d.getDate()+n);return ymd(d);}
 function diffDays(a,b){return PlannerSchedule.dayNumber(a)-PlannerSchedule.dayNumber(b);}
 function dateLabel(s){var d=parseYmd(s);return (d.getMonth()+1)+'월 '+d.getDate()+'일 ('+WD[d.getDay()]+')';}
 function shortDate(s){var d=parseYmd(s);return (d.getMonth()+1)+'/'+d.getDate()+' ('+WD[d.getDay()]+')';}
+function firstWeekday(){return S.weekStart===1?1:0;}
+function weekdays(){var first=firstWeekday();return WD.map(function(_,i){return (first+i)%7;});}
 function fmtDur(sec){sec=Math.floor(sec);var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60);if(h)return h+'시간 '+m+'분';if(m)return m+'분';return sec+'초';}
 function fmtClock(sec){sec=Math.floor(sec);return pad(Math.floor(sec/3600))+':'+pad(Math.floor(sec%3600/60))+':'+pad(sec%60);}
 function cat(id){for(var i=0;i<S.categories.length;i++)if(S.categories[i].id===id)return S.categories[i];return S.categories[0];}
@@ -122,6 +124,23 @@ function pushNow(){
 }
 function adopt(json){try{S=normalize(JSON.parse(json));persistLocal();}catch(e){}}
 function configOk(){var c=window.FIREBASE_CONFIG;return !!(c&&c.apiKey&&c.projectId&&c.apiKey.indexOf('여기에')<0);}
+function kakaoProvider(){return (window.FIREBASE_CONFIG||{}).kakaoProviderId||'';}
+function profileCutoff(){return Date.parse((window.FIREBASE_CONFIG||{}).profileRequiredFrom||'');}
+function needsProfile(){
+  var cutoff=profileCutoff();
+  if(!fb.user||!isFinite(cutoff))return false;
+  var created=Date.parse(fb.user.metadata.creationTime);
+  return !(created<cutoff)&&(!S.nickname||!fb.user.phoneNumber);
+}
+function socialProvider(user){
+  var providers=user.providerData.map(function(p){return p.providerId;});
+  if(providers.indexOf(kakaoProvider())>=0)return kakaoProvider();
+  return providers.indexOf('google.com')>=0?'google.com':'';
+}
+function socialName(user){
+  var provider=socialProvider(user);
+  return provider==='google.com'?'Google':provider?'카카오':'계정';
+}
 function loadFirebase(){
   return ['app','auth','firestore'].reduce(function(p,name){
     return p.then(function(){return new Promise(function(resolve,reject){
@@ -135,12 +154,17 @@ function initFirebase(){
   setTimeout(function(){if(!fb.checked){fb.checked=true;render();}},6000);
   loadFirebase().then(function(){
     firebase.initializeApp(window.FIREBASE_CONFIG);
-    fb.auth=firebase.auth();fb.db=firebase.firestore();fb.ready=true;
+    fb.auth=firebase.auth();fb.auth.languageCode='ko';fb.db=firebase.firestore();fb.ready=true;
     fb.auth.onAuthStateChanged(onUser);
-    fb.auth.getRedirectResult().catch(function(){toast('Google 로그인 연결을 확인해 주세요.');});
+    fb.auth.getRedirectResult().then(function(result){
+      if(result.operationType==='reauthenticate'){ui.tab='settings';render();}
+    }).catch(authError);
   }).catch(function(){fb.ready=false;fb.checked=true;render();});
 }
 function onUser(user){
+  if(fb.user&&(!user||user.uid!==fb.user.uid)){
+    closeSheet();ui.tab='today';ui.todayScope='study';ui.subjectId=null;
+  }
   fb.user=user;fb.checked=true;
   if(fb.unsub){fb.unsub();fb.unsub=null;}
   clearTimeout(fb.timer);fb.timer=null;fb.doc=null;fb.syncing=null;fb.syncedAt=0;fb.error=false;fb.loading=false;
@@ -170,29 +194,38 @@ function onUser(user){
   }
   render();
 }
-function login(){
-  var p=new firebase.auth.GoogleAuthProvider();
+function authError(e){
+  var code=e&&e.code;
+  if(code==='auth/popup-closed-by-user'||code==='auth/cancelled-popup-request')return;
+  if(code==='auth/unauthorized-domain'){toast('로그인 가능한 주소인지 확인해 주세요.');return;}
+  if(code==='auth/operation-not-allowed'){toast('이 로그인 방식은 아직 준비 중이에요.');return;}
+  if(code==='auth/account-exists-with-different-credential'){toast('이 이메일로 사용하던 로그인 방법을 선택해 주세요.');return;}
+  if(code==='auth/user-mismatch'){toast('현재 이용 중인 계정으로 다시 로그인해 주세요.');return;}
+  toast('로그인할 수 없어요. 연결을 확인하고 다시 시도해 주세요.');
+}
+function authenticate(providerId,reauth){
+  var p=providerId==='google.com'?new firebase.auth.GoogleAuthProvider():new firebase.auth.OAuthProvider(providerId);
+  var target=reauth?fb.user:fb.auth;
   var sameOrigin=window.FIREBASE_CONFIG.authDomain===location.host;
   var standalone=navigator.standalone||window.matchMedia('(display-mode: standalone)').matches;
-  function redirect(){return fb.auth.signInWithRedirect(p);}
-  (sameOrigin&&standalone?redirect():fb.auth.signInWithPopup(p)).catch(function(e){
-    var c=e&&e.code||'';
-    if(!standalone&&(c==='auth/popup-blocked'||c==='auth/operation-not-supported-in-this-environment'))return redirect();
-    if(c==='auth/popup-closed-by-user'||c==='auth/cancelled-popup-request')return;
-    if(c==='auth/unauthorized-domain'){toast('Firebase 승인된 도메인에 이 주소를 추가해 주세요');return;}
-    toast('로그인 실패: '+c);
-  }).catch(function(){toast('로그인 페이지를 열 수 없습니다.');});
+  function redirect(){return reauth?target.reauthenticateWithRedirect(p):target.signInWithRedirect(p);}
+  if(sameOrigin&&standalone)return redirect();
+  var popup=reauth?target.reauthenticateWithPopup(p):target.signInWithPopup(p);
+  return popup.catch(function(e){
+    if(!standalone&&(e.code==='auth/popup-blocked'||e.code==='auth/operation-not-supported-in-this-environment'))return redirect();
+    throw e;
+  });
 }
 function logout(){
   if(!confirm('로그아웃할까요?'))return;
   var version=S.updatedAt;
-  pushNow().then(function(ok){
+  (version?pushNow():Promise.resolve(true)).then(function(ok){
     if(!ok||S.updatedAt!==version)throw new Error();
     return disablePush();
   }).then(function(){
     return fb.auth.signOut();
   }).then(function(){
-    S=defaultState();persistLocal();localStorage.removeItem(OWNER_KEY);ui.local=false;render();
+    S=defaultState();persistLocal();localStorage.removeItem(OWNER_KEY);render();
   }).catch(function(){toast('동기화를 마친 후 로그아웃해 주세요.');});
 }
 
@@ -270,7 +303,12 @@ function tasksFor(date){
   S.items.forEach(function(it){if(isSched(it,date)){(it.type==='routine'?routines:todos).push({kind:it.type,ref:it,done:isDone(it,date),cat:it.categoryId});}});
   return {plans:plans,routines:routines,todos:todos,all:plans.concat(routines,todos)};
 }
-function rateOf(date){var a=tasksFor(date).all;var d=a.filter(function(x){return x.done;}).length;return {done:d,total:a.length,r:a.length?d/a.length:0};}
+function taskRate(tasks,scope){
+  var a=scope==='study'?tasks.plans:scope==='life'?tasks.todos.concat(tasks.routines):tasks.all;
+  var d=a.filter(function(x){return x.done;}).length;
+  return {done:d,total:a.length,r:a.length?d/a.length:0};
+}
+function rateOf(date){return taskRate(tasksFor(date));}
 function streak(it){
   var d=today(),n=0,interval=it.repeat==='interval'?it.interval:0;
   if(interval>0&&d>=it.startDate){
@@ -288,9 +326,9 @@ function streak(it){
   return n;
 }
 function repeatLabel(it){
-  if(it.repeat==='interval')return it.interval+'일마다';
+  if(it.repeat==='interval')return it.interval===1?'매일':it.interval+'일에 한 번';
   var days=it.days||[];
-  return days.length===7?'매일':days.map(function(d){return WD[d];}).join('·');
+  return days.length===7?'매일':weekdays().filter(function(d){return days.indexOf(d)>=0;}).map(function(d){return WD[d];}).join('·');
 }
 function routineRate(it,days){
   var d=today(),sch=0,dn=0;
@@ -371,33 +409,33 @@ function section(title,list,emptyMsg,addAct,mark){
 }
 function viewToday(){
   var date=ui.date,td=today(),t=tasksFor(date);
-  var f=function(x){return ui.cat==='all'||x.cat===ui.cat;};
-  var r=rateOf(date);
-  var start=addDays(date,-parseYmd(date).getDay()),wk='';
+  var study=ui.todayScope==='study';
+  var r=taskRate(t,ui.todayScope);
+  var start=addDays(date,-((parseYmd(date).getDay()-firstWeekday()+7)%7)),wk='';
   for(var i=0;i<7;i++){
-    var d=addDays(start,i),rr=rateOf(d);
-    wk+='<button class="day'+(d===date?' sel':'')+(d===td?' today':'')+'" data-a="date" data-d="'+d+'" aria-label="'+dateLabel(d)+'" aria-pressed="'+(d===date)+'">'+WD[i]+'<b>'+parseYmd(d).getDate()+'</b><i class="'+(rr.total?(rr.r>=1?'full':(rr.done?'some':'')):'')+'"></i></button>';
+    var d=addDays(start,i),day=parseYmd(d),rr=taskRate(tasksFor(d),ui.todayScope);
+    wk+='<button class="day'+(d===date?' sel':'')+(d===td?' today':'')+'" data-a="date" data-d="'+d+'" aria-label="'+dateLabel(d)+'" aria-pressed="'+(d===date)+'">'+WD[day.getDay()]+'<b>'+day.getDate()+'</b><i class="'+(rr.total?(rr.r>=1?'full':(rr.done?'some':'')):'')+'"></i></button>';
   }
   var dd=S.ddays.slice().sort(function(a,b){return a.date<b.date?-1:1;}).filter(function(x){return diffDays(x.date,td)>=0;})
     .map(function(x){return '<span class="chip dday">'+esc(x.title)+' '+ddayText(x.date)+'</span>';}).join('');
-  var activeCats=S.categories.filter(function(c){return c.id===ui.cat||t.all.some(function(x){return x.cat===c.id;});});
-  var chips=[{id:'all',name:'전체'}].concat(activeCats).map(function(c){
-    return '<button class="chip'+(ui.cat===c.id?' on':'')+'" data-a="cat" data-id="'+esc(c.id)+'" aria-pressed="'+(ui.cat===c.id)+'">'+esc(c.name)+'</button>';
+  var scopes=[{id:'study',name:'공부'},{id:'life',name:'생활'}].map(function(scope){
+    var active=ui.todayScope===scope.id;
+    return '<button class="chip'+(active?' on':'')+'" data-a="todayScope" data-id="'+scope.id+'" aria-pressed="'+active+'">'+scope.name+'</button>';
   }).join('');
-  var todaySec=studySec(function(x){return x.date===date;});
+  var lists=study?section('학습 계획',t.plans,'등록한 학습 계획이 없습니다.','addPlan','subjects'):
+    section('할 일',t.todos,'등록한 할 일이 없습니다.','addTodo','task')+
+    section('루틴·습관',t.routines,'예정된 루틴이 없습니다.','addRoutine','repeat');
+  var todaySec=study&&studySec(function(x){return x.date===date;});
   var pct=Math.round(r.r*100);
   return '<div class="head today-head"><div><div class="sm">'+(date===td?'오늘':parseYmd(date).getFullYear()+'년')+'</div><h1>'+dateLabel(date)+'</h1></div>'+
       (date!==td?'<button class="link" data-a="goToday">오늘로</button>':'')+'<button class="btn primary new-item" data-a="add">'+icon('plus')+'추가</button></div>'+
     '<div class="day-overview"><div><div class="week"><button class="nav" data-a="weekShift" data-n="-7" aria-label="이전 주">'+icon('left')+'</button>'+wk+'<button class="nav" data-a="weekShift" data-n="7" aria-label="다음 주">'+icon('right')+'</button></div>'+(dd?'<div class="chips countdowns">'+dd+'</div>':'')+'</div>'+
-    '<div class="card day-progress"><div class="progress-meta"><div class="cap">하루 달성률</div><div class="progress-count">'+
-      (r.total?r.total+'개 중 '+r.done+'개 완료':'등록한 계획이 없어요')+'</div>'+(todaySec?'<div class="cap study-today">'+icon('clock')+'공부 '+fmtDur(todaySec)+'</div>':'')+'</div>'+
+    '<div class="card day-progress"><div class="progress-meta"><div class="cap">'+(study?'공부':'생활')+' 달성률</div><div class="progress-count">'+
+      (r.total?r.total+'개 중 '+r.done+'개 완료':study?'등록한 학습 계획이 없어요':'예정된 생활 항목이 없어요')+'</div>'+(todaySec?'<div class="cap study-today">'+icon('clock')+'공부 '+fmtDur(todaySec)+'</div>':'')+'</div>'+
       '<div class="progress-ring"><svg viewBox="0 0 72 72" aria-hidden="true">'+
       '<circle class="ring-track" cx="36" cy="36" r="32"></circle><circle class="ring-value" cx="36" cy="36" r="32" pathLength="100" stroke-dasharray="'+pct+' 100"></circle>'+
       '</svg><strong class="big">'+(r.total?pct+'%':'–')+'</strong></div></div></div>'+
-    (activeCats.length?'<div class="chips filters">'+chips+'</div>':'')+
-    '<div class="checklists">'+section('학습 계획',t.plans.filter(f),'등록한 학습 계획이 없습니다.','addPlan','subjects')+
-    section('할 일',t.todos.filter(f),'등록한 할 일이 없습니다.','addTodo','task')+
-    section('루틴·습관',t.routines.filter(f),'예정된 루틴이 없습니다.','addRoutine','repeat')+'</div>';
+    '<div class="chips filters" role="group" aria-label="오늘 보기">'+scopes+'</div><div class="checklists'+(study?'':' life-lists')+'">'+lists+'</div>';
 }
 function viewSubjects(){
   if(ui.subjectId&&subj(ui.subjectId))return viewSubjectDetail(subj(ui.subjectId));
@@ -465,26 +503,47 @@ function viewStats(){
     panel('공부 시간 (최근 7일 · 총 '+fmtDur(wtotal)+')',study||'<div class="empty">과목을 추가하면 과목별 공부 시간이 표시됩니다.</div>');
 }
 function viewSettings(){
-  var acc;
-  if(fb.ready&&fb.user){acc='<div class="hrow"><span class="l">'+esc(fb.user.email||fb.user.displayName||'로그인됨')+'</span><span class="r">'+(!navigator.onLine?'오프라인 · 기기에 저장':fb.error?'동기화 확인 필요':fb.syncedAt?'동기화됨':'동기화 중…')+'</span></div><button class="hrow" data-a="logout"><span style="color:var(--danger)">로그아웃</span></button>';}
-  else if(fb.ready){acc='<button class="btn primary block" data-a="login">Google 계정으로 로그인</button>';}
-  else{acc='<div class="note">'+(configOk()?'지금은 로그인 서버에 연결할 수 없어 이 기기에만 저장하고 있습니다. 인터넷 연결 후 앱을 다시 열어 주세요.':'Firebase 설정이 아직 입력되지 않아 이 기기에만 저장하고 있습니다. firebase-config.js 파일에 설정값을 넣으면 Google 로그인과 계정 저장이 켜집니다.')+'</div>';}
+  var user=fb.user,phone=user.phoneNumber;
+  var acc='<div class="hrow"><span>로그인 방법</span><span class="r">'+socialName(user)+'</span></div>'+
+    (user.email?'<div class="hrow"><span>이메일</span><span class="r">'+esc(user.email)+'</span></div>':'')+
+    '<button class="hrow" data-a="editNickname"><span>닉네임</span><span class="r">'+(S.nickname?esc(S.nickname)+' · 수정':'등록')+'</span>'+icon('right')+'</button>'+
+    phoneRow(phone)+
+    '<div class="hrow"><span>동기화</span><span class="r">'+(!navigator.onLine?'오프라인 · 기기에 저장':fb.error?'확인 필요':fb.syncedAt?'동기화됨':'동기화 중…')+'</span></div>'+
+    '<button class="hrow" data-a="logout"><span style="color:var(--danger)">로그아웃</span></button>';
   var cats=categoriesFor('life').map(function(c){return '<button class="hrow" data-a="editCategory" data-id="'+esc(c.id)+'"><span class="l"><span class="dot" style="background:'+categoryColor(c)+'"></span>'+esc(c.name)+'</span><span class="r">수정</span></button>';}).join('');
   var dds=S.ddays.slice().sort(function(a,b){return a.date<b.date?-1:1;}).map(function(x){return '<button class="hrow" data-a="editDday" data-id="'+x.id+'"><span class="l">'+esc(x.title)+'</span><span class="r">'+x.date+' · '+ddayText(x.date)+' ›</span></button>';}).join('');
   return '<div class="head"><h1>설정</h1></div>'+
     panel('계정',acc)+
+    panel('달력','<label class="hrow week-start"><span>한 주의 시작</span><select data-c="weekStart"><option value="0">일요일</option><option value="1"'+(firstWeekday()?' selected':'')+'>월요일</option></select></label>')+
     panel('생활 카테고리',cats,'<button data-a="addCategory" data-scope="life" aria-label="생활 카테고리 추가">'+icon('plus')+'추가</button>')+
-    panel('푸시 알림',pushSettings())+
+    panel('알림',pushKey()?pushSettings():'<div class="note">카카오톡 알림톡을 준비 중입니다.</div>')+
     panel('D-day',dds||'<div class="empty">시험일을 등록하면 오늘 화면에 표시됩니다.</div>','<button data-a="addDday" aria-label="D-day 추가">'+icon('plus')+'추가</button>');
 }
+function phoneRow(phone){
+  var number=phone&&phone.replace(/^\+8210(\d{4})(\d{4})$/,'010-$1-$2');
+  if(!isFinite(profileCutoff()))return '<div class="hrow"><span>휴대폰</span><span class="r">'+(number?esc(number)+' · 인증 완료':'인증 준비 중')+'</span></div>';
+  return '<button class="hrow" data-a="editPhone"><span>휴대폰</span><span class="r">'+(number?esc(number)+' · 인증 완료':'번호 인증')+'</span>'+icon('right')+'</button>';
+}
 function viewLogin(){
-  return '<div class="login"><img class="logo" src="icons/icon-192.png" alt=""><h1>하루 (Haru)</h1><p>Google 계정으로 로그인하면 계획과 기록을 동기화할 수 있습니다.</p><button class="btn primary block" data-a="login">Google 계정으로 로그인</button><button class="btn block" data-a="localMode">이 기기에서 시작</button></div>';
+  var kakao=kakaoProvider();
+  var actions=fb.ready?
+    '<p>'+(kakao?'로그인 방법별로 계획과 기록을 저장해요.':'계정에 로그인하고 계획과 기록을 저장하세요.')+'</p><div class="social-actions">'+
+    '<button class="btn block" data-a="login" data-provider="google">Google 계정으로 로그인</button>'+
+    (kakao?'<button class="kakao-login" data-a="login" data-provider="kakao"><img src="icons/kakao-login.svg" width="224" height="46" alt="카카오 로그인"></button>':'')+'</div>':
+    '<p>로그인 서비스에 연결할 수 없어요.</p><button class="btn block" data-a="retryAuth">다시 연결</button>';
+  return '<div class="login"><img class="logo" src="icons/icon-192.png" alt=""><h1>하루 (Haru)</h1>'+actions+'</div>';
+}
+function viewProfileGate(){
+  var nickname=!!S.nickname;
+  return '<div class="login"><h1>가입 정보 등록</h1><p>닉네임과 휴대폰 인증을 마치면 하루를 시작할 수 있어요.</p>'+
+    '<button class="btn primary block" data-a="'+(nickname?'editPhone':'editNickname')+'">'+(nickname?'휴대폰 인증':'닉네임 등록')+'</button>'+
+    '<button class="btn block" data-a="logout">로그아웃</button></div>';
 }
 function render(){
   var app=$('#app'),tb=$('#tabbar');
   if(!fb.checked){app.innerHTML='<div class="splash">불러오는 중…</div>';tb.hidden=true;return;}
   if(fb.loading){app.innerHTML='<div class="splash">'+(fb.error?'계정 데이터를 불러올 수 없습니다. 인터넷 연결과 Firebase 설정을 확인하고 다시 열어 주세요.':'계정 데이터를 불러오는 중…')+'</div>';tb.hidden=true;$('#timerbar').hidden=true;return;}
-  if(fb.ready&&!fb.user&&!ui.local){app.innerHTML=viewLogin();tb.hidden=true;$('#timerbar').hidden=true;document.body.classList.remove('timing');return;}
+  if(!fb.user||needsProfile()){app.innerHTML=fb.user?viewProfileGate():viewLogin();tb.hidden=true;$('#timerbar').hidden=true;document.body.classList.remove('timing');return;}
   tb.hidden=false;
   var v={today:viewToday,subjects:viewSubjects,stats:viewStats,settings:viewSettings}[ui.tab]||viewToday;
   app.innerHTML=v();
@@ -514,8 +573,9 @@ function renderTimer(){
 setInterval(function(){var t=document.getElementById('tt');if(t&&S.timer)t.textContent=fmtClock(timerElapsed());},1000);
 
 /* ---------- sheets & forms ---------- */
-var sheetDel=null,sheetTrigger=null;
+var sheetDel=null,sheetTrigger=null,phoneCheck=null;
 function clearSheet(m){
+  clearPhoneCheck();
   m.hidden=true;m.innerHTML='';m.classList.remove('sheet-closing');sheetDel=null;
   document.body.classList.remove('sheet-open');
   if(sheetTrigger&&document.contains(sheetTrigger))sheetTrigger.focus();
@@ -540,6 +600,7 @@ function formError(message){
 }
 function openSheet(title,body,onSubmit,onDelete,quick){
   var m=$('#modal'),active=document.activeElement;
+  clearPhoneCheck();
   sheetDel=onDelete||null;
   var enter=m.hidden&&!(active&&active.matches(':focus-visible'));
   if(m.hidden)sheetTrigger=active;
@@ -563,6 +624,102 @@ function openSheet(title,body,onSubmit,onDelete,quick){
     if(next)quick(result);
   });
 }
+function nicknameForm(){
+  openSheet(S.nickname?'닉네임 수정':'닉네임 등록',
+    '<label class="fld"><span>닉네임</span><input name="nickname" maxlength="24" autocomplete="nickname" value="'+esc(S.nickname)+'"></label>',
+    function(fd){
+      var name=fd.get('nickname').trim();
+      if(!name||name.length>24)return formError('닉네임을 1~24자로 입력해 주세요.');
+      S.nickname=name;
+    });
+}
+function clearPhoneCheck(){
+  var check=phoneCheck;
+  if(!check)return;
+  phoneCheck=null;
+  clearTimeout(check.resend);
+  if(check.verifier)check.verifier.clear();
+}
+function phoneForm(value){
+  if(!fb.user||!isFinite(profileCutoff()))return;
+  var body='<label class="fld"><span>휴대폰 번호</span><input type="tel" name="phone" autocomplete="tel" maxlength="18" value="'+esc(value)+'" placeholder="010-1234-5678"></label>'+
+    '<p class="note">문자 인증을 위해 휴대폰 번호가 Firebase에 전송돼요.</p><div id="phoneCaptcha"></div>'+
+    '<button type="button" class="btn block" data-a="sendPhoneCode">인증번호 받기</button>'+
+    '<label class="fld" id="phoneCode" hidden><span>인증번호</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>'+
+    '<p class="note" id="phoneStatus" role="status" hidden></p>'+
+    '<button type="button" class="btn block" data-a="reauthPhone" hidden>다시 로그인</button>';
+  openSheet(fb.user.phoneNumber?'휴대폰 번호 변경':'휴대폰 인증',body,function(fd){
+    verifyPhoneCode(fd.get('code').trim());return false;
+  });
+  var form=$('#modal form');
+  var submit=form.querySelector('[type="submit"]');
+  submit.textContent='인증하고 저장';submit.hidden=true;
+  phoneCheck={user:fb.user,form:form,submit:submit,send:form.querySelector('[data-a="sendPhoneCode"]'),busy:false};
+}
+function phoneError(check,e){
+  var code=e&&e.code;
+  if(code==='auth/requires-recent-login'){
+    check.form.querySelector('[data-a="reauthPhone"]').hidden=false;
+    return formError('번호를 변경하려면 먼저 현재 계정으로 다시 로그인해 주세요.');
+  }
+  if(code==='auth/credential-already-in-use'||code==='auth/account-exists-with-different-credential'||code==='auth/phone-number-already-exists'||code==='auth/phone-number-exists')return formError('이미 다른 하루 계정에서 인증한 번호예요.');
+  if(code==='auth/invalid-verification-code')return formError('인증번호가 맞지 않아요. 다시 확인해 주세요.');
+  if(code==='auth/code-expired'||code==='auth/session-expired'||code==='auth/invalid-verification-id')return formError('인증 시간이 지났어요. 인증번호를 다시 받아 주세요.');
+  if(code==='auth/too-many-requests'||code==='auth/quota-exceeded')return formError('인증 요청이 많아요. 잠시 후 다시 시도해 주세요.');
+  if(code==='auth/billing-not-enabled'||code==='auth/operation-not-allowed')return formError('문자 인증을 준비 중이에요.');
+  return formError('문자 인증에 실패했어요. 연결을 확인하고 다시 시도해 주세요.');
+}
+function sendPhoneCode(){
+  var check=phoneCheck;
+  if(!check||check.busy||check.send.disabled)return;
+  var input=check.form.elements.phone,number=input.value.trim().replace(/[\s-]/g,'');
+  if(/^010\d{8}$/.test(number))number='+82'+number.slice(1);
+  if(!/^\+8210\d{8}$/.test(number))return formError('휴대폰 번호를 010으로 시작하는 11자리로 입력해 주세요.');
+  if(number===check.user.phoneNumber)return formError('현재 인증된 번호와 같아요.');
+  $('#formError').hidden=true;
+  check.busy=true;check.send.disabled=true;check.submit.disabled=true;input.readOnly=true;
+  var status=$('#phoneStatus');status.hidden=false;status.textContent='인증번호를 보내는 중…';
+  Promise.resolve().then(function(){
+    if(phoneCheck!==check)return;
+    if(!check.verifier)check.verifier=new firebase.auth.RecaptchaVerifier('phoneCaptcha',{size:'invisible'});
+    return new firebase.auth.PhoneAuthProvider(fb.auth).verifyPhoneNumber(number,check.verifier);
+  }).then(function(id){
+    if(phoneCheck!==check)return;
+    check.id=id;check.submit.disabled=false;check.submit.hidden=false;check.busy=false;
+    check.send.textContent='30초 뒤 다시 받기';
+    check.resend=setTimeout(function(){check.send.textContent='인증번호 다시 받기';check.send.disabled=false;},30000);
+    status.textContent='문자로 받은 인증번호 6자리를 입력해 주세요.';
+    $('#phoneCode').hidden=false;check.form.elements.code.value='';check.form.elements.code.focus();
+  }).catch(function(e){
+    if(phoneCheck!==check)return;
+    if(check.verifier){check.verifier.clear();check.verifier=null;}
+    check.busy=false;check.send.disabled=false;check.submit.disabled=false;input.readOnly=!!check.id;
+    status.hidden=true;phoneError(check,e);
+  });
+}
+function verifyPhoneCode(code){
+  var check=phoneCheck;
+  if(!check||check.busy||!check.id)return;
+  if(!/^\d{6}$/.test(code))return formError('인증번호 6자리를 입력해 주세요.');
+  check.busy=true;check.submit.disabled=true;
+  var credential=firebase.auth.PhoneAuthProvider.credential(check.id,code);
+  check.user.updatePhoneNumber(credential).then(function(){
+    if(phoneCheck!==check)return;
+    closeSheet();render();toast('휴대폰 번호를 인증했어요.');
+  }).catch(function(e){
+    if(phoneCheck!==check)return;
+    check.busy=false;check.submit.disabled=false;phoneError(check,e);
+  });
+}
+function reauthPhone(){
+  var check=phoneCheck,provider=fb.user&&socialProvider(fb.user);
+  if(!check||!provider||check.busy)return;
+  check.busy=true;
+  authenticate(provider,true).then(function(){
+    if(phoneCheck===check)phoneForm(check.form.elements.phone.value);
+  }).catch(function(e){check.busy=false;authError(e);});
+}
+
 function catSelect(sel,scope){
   var list=S.categories.filter(function(c){return c.id===sel||categoryScope(c)===scope;});
   return '<label class="fld"><span>카테고리</span><select name="categoryId">'+list.map(function(c){return '<option value="'+esc(c.id)+'"'+(c.id===sel?' selected':'')+'>'+esc(c.name)+'</option>';}).join('')+'</select></label>';
@@ -578,21 +735,24 @@ function blockColorField(selected){
     }).join('')+'</div></fieldset>';
 }
 function defCat(scope){
-  var list=categoriesFor(scope),selected=byId(list,ui.cat);
-  return selected?selected.id:(list.length?list[0].id:'');
+  var list=categoriesFor(scope);
+  return list.length?list[0].id:'';
+}
+function pickerField(label,type,name,value){
+  return '<label class="fld"><span>'+label+'</span><span class="picker"><input type="'+type+'" name="'+name+'" value="'+esc(value)+'"></span></label>';
 }
 function itemForm(type,item){
   var isR=type==='routine';
   var it=item||{title:'',categoryId:defCat('life'),date:ui.date,days:[0,1,2,3,4,5,6],startDate:ui.date};
   var interval=it.repeat==='interval',days=it.days||[];
   var body='<label class="fld"><span>제목</span><input name="title" maxlength="60" value="'+esc(it.title)+'" placeholder="'+(isR?'예: 스트레칭':'예: 원서 접수')+'"></label>'+catSelect(it.categoryId,'life')+
-    (isR?'<label class="fld"><span>반복</span><select name="repeat" data-c="repeat"><option value="weekly">요일별</option><option value="interval"'+(interval?' selected':'')+'>N일마다</option></select></label>'+
-        '<div class="fld" id="repeatDays"'+(interval?' hidden':'')+'><span>반복 요일</span><div class="days">'+WD.map(function(w,i){return '<label class="daychk"><input type="checkbox" name="days" value="'+i+'"'+(days.indexOf(i)>=0?' checked':'')+'><span>'+w+'</span></label>';}).join('')+'</div></div>'+
+    (isR?'<label class="fld"><span>반복</span><select name="repeat" data-c="repeat"><option value="weekly">요일별</option><option value="interval"'+(interval?' selected':'')+'>일정한 간격으로</option></select></label>'+
+        '<div class="fld" id="repeatDays"'+(interval?' hidden':'')+'><span>반복 요일</span><div class="days">'+weekdays().map(function(i){return '<label class="daychk"><input type="checkbox" name="days" value="'+i+'"'+(days.indexOf(i)>=0?' checked':'')+'><span>'+WD[i]+'</span></label>';}).join('')+'</div></div>'+
         '<label class="fld" id="repeatInterval"'+(interval?'':' hidden')+'><span>반복 간격 (일)</span><input type="number" name="interval" inputmode="numeric" min="1" max="3650" value="'+esc(it.interval||3)+'"></label>'+
-        '<label class="fld"><span>시작일</span><input type="date" name="startDate" value="'+esc(it.startDate)+'"></label>'
-       :'<label class="fld"><span>날짜</span><input type="date" name="date" value="'+esc(it.date)+'"></label>')+
-    '<label class="fld"><span>알림 시간 (선택)</span><input type="time" name="remindAt" value="'+esc(it.remindAt||'')+'"></label>'+
-    (push.enabled?'':'<div class="note">알림을 받으려면 설정에서 이 기기의 푸시 알림을 켜세요.</div>')+
+        pickerField('시작일','date','startDate',it.startDate)
+       :pickerField('날짜','date','date',it.date))+
+    pickerField('알림 시간 (선택)','time','remindAt',it.remindAt)+
+    (pushKey()?(push.enabled?'':'<div class="note">알림을 받으려면 설정에서 이 기기의 푸시 알림을 켜세요.</div>'):'<div class="note">카카오톡 알림톡은 준비 중이에요. 알림 시간은 미리 저장할 수 있어요.</div>')+
     (isR?'':blockColorField(it.color));
   openSheet((isR?'루틴·습관':'할 일')+(item?' 수정':' 추가'),body,function(fd){
     var title=fd.get('title').trim(),repeat=fd.get('repeat'),selected=fd.getAll('days').map(Number);
@@ -630,7 +790,7 @@ function planForm(plan,subjectId,nextDate,nextUnit){
   var s0=subj(plan?plan.subjectId:subjectId)||S.subjects[0];
   var p=plan||{subjectId:s0.id,date:nextDate||(ui.tab==='today'?ui.date:today()),unit:nextUnit||s0.unit,memo:''};
   var body='<label class="fld"><span>과목</span><select name="subjectId" data-c="planSubject">'+S.subjects.map(function(s){return '<option value="'+esc(s.id)+'"'+(s.id===p.subjectId?' selected':'')+'>'+esc(subjectName(s))+'</option>';}).join('')+'</select></label>'+
-    '<label class="fld"><span>날짜</span><input type="date" name="date" value="'+esc(p.date)+'"></label>'+
+    pickerField('날짜','date','date',p.date)+
     '<label class="fld"><span>단위</span>'+unitSelect(p.unit,' data-c="planUnit"')+'</label>'+
     '<div id="unitFields">'+unitFields(p.unit,p)+'</div>'+
     '<label class="fld"><span>메모 (선택)</span><input name="memo" maxlength="80" value="'+esc(p.memo||'')+'" placeholder="예: 기출 위주"></label>';
@@ -694,12 +854,11 @@ function categoryForm(c,scope){
     x.name=name;x.scope=scope;if(!c)S.categories.push(x);
   },canDelete?function(){
     S.categories=S.categories.filter(function(x){return x.id!==c.id;});
-    if(ui.cat===c.id)ui.cat='all';
   }:null);
 }
 function ddayForm(d){
   var o=d||{title:'',date:today()};
-  var body='<label class="fld"><span>이름</span><input name="title" maxlength="30" value="'+esc(o.title)+'" placeholder="예: 1차 시험"></label><label class="fld"><span>날짜</span><input type="date" name="date" value="'+o.date+'"></label>';
+  var body='<label class="fld"><span>이름</span><input name="title" maxlength="30" value="'+esc(o.title)+'" placeholder="예: 1차 시험"></label>'+pickerField('날짜','date','date',o.date);
   openSheet('D-day'+(d?' 수정':' 추가'),body,function(fd){
     var title=(fd.get('title')||'').trim();if(!title||!fd.get('date')){toast('이름과 날짜를 입력해 주세요');return false;}
     var x=d||{id:uid()};x.title=title;x.date=fd.get('date');if(!d)S.ddays.push(x);
@@ -720,7 +879,7 @@ var A={
   date:function(d){ui.date=d.d;render();},
   weekShift:function(d){ui.date=addDays(ui.date,+d.n);render();},
   goToday:function(){ui.date=today();render();},
-  cat:function(d){ui.cat=d.id;render();},
+  todayScope:function(d){ui.todayScope=d.id;render();$('[data-a="todayScope"][aria-pressed="true"]').focus();},
   toggle:function(d,pointer){
     var ringBefore=pointer?$('.ring-value'):null;
     var previous=ringBefore&&ringBefore.getAttribute('stroke-dasharray');
@@ -746,10 +905,10 @@ var A={
     else{var it=byId(S.items,d.id);if(it)itemForm(it.type,it);}
   },
   add:function(){
+    if(ui.todayScope==='study'){planForm(null);return;}
     var options=[
       {action:'addTodo',mark:'task',title:'할 일',description:'선택한 날짜에 한 번 하는 일'},
-      {action:'addRoutine',mark:'repeat',title:'루틴·습관',description:'요일별 또는 일정한 간격으로 반복'},
-      {action:'addPlan',mark:'subjects',title:'학습 계획',description:'과목별 강의·페이지·단원·문제·회독 분량'}
+      {action:'addRoutine',mark:'repeat',title:'루틴·습관',description:'요일별 또는 일정한 간격으로 반복'}
     ].map(function(option){
       return '<button type="button" data-a="'+option.action+'"><span class="section-mark">'+icon(option.mark)+'</span><span><b>'+option.title+'</b><small>'+option.description+'</small></span>'+icon('right')+'</button>';
     }).join('');
@@ -775,15 +934,16 @@ var A={
   timerStop:function(){var sec=timerElapsed();stopTimer();save();render();toast(sec>=1?'공부 시간 '+fmtDur(sec)+' 기록':'타이머를 종료했습니다.');},
   closeSheet:function(d,pointer){closeSheet(pointer);},
   sheetDelete:function(d,pointer){if(!sheetDel||!confirm('삭제할까요?'))return;sheetDel();closeSheet(pointer);save();render();},
-  login:function(){login();},
-  logout:function(){logout();},
-  localMode:function(){
-    if(localStorage.getItem(OWNER_KEY)){
-      if(!confirm('이 기기의 계정 사본을 지우고 새 기기 저장을 시작할까요?'))return;
-      S=defaultState();persistLocal();localStorage.removeItem(OWNER_KEY);
-    }
-    ui.local=true;render();
+  login:function(d){
+    var id=d.provider==='kakao'?kakaoProvider():'google.com';
+    if(fb.ready&&id)authenticate(id,false).catch(authError);
   },
+  retryAuth:function(){location.reload();},
+  logout:function(){logout();},
+  editNickname:nicknameForm,
+  editPhone:function(){phoneForm();},
+  sendPhoneCode:sendPhoneCode,
+  reauthPhone:reauthPhone,
   enablePush:enablePush,
   disablePush:function(){
     if(push.busy)return;
@@ -809,6 +969,7 @@ document.addEventListener('keydown',function(e){
 document.addEventListener('change',function(e){
   var t=e.target;
   if(t.dataset&&t.dataset.c==='repeat'){$('#repeatDays').hidden=t.value==='interval';$('#repeatInterval').hidden=t.value!=='interval';}
+  if(t.dataset&&t.dataset.c==='weekStart'){S.weekStart=Number(t.value);save();}
   if(t.dataset&&t.dataset.c==='planUnit'){document.getElementById('unitFields').innerHTML=unitFields(t.value,{});}
   if(t.dataset&&t.dataset.c==='planSubject'){var s=subj(t.value),u=t.form.querySelector('[name=unit]');if(s&&u&&u.value!==s.unit){u.value=s.unit;document.getElementById('unitFields').innerHTML=unitFields(s.unit,{});}}
 });
@@ -825,7 +986,7 @@ setInterval(function(){if(lastToday!==today()){followToday();if($('#modal').hidd
 if('serviceWorker' in navigator){
   navigator.serviceWorker.register('sw.js').then(refreshPush).catch(function(){});
   navigator.serviceWorker.addEventListener('message',function(e){
-    if(e.data==='planner-today'){ui.tab='today';ui.date=today();ui.cat='all';closeSheet();render();window.scrollTo(0,0);}
+    if(e.data==='planner-today'){ui.tab='today';ui.date=today();ui.todayScope='life';closeSheet();render();window.scrollTo(0,0);}
   });
 }
 Array.prototype.forEach.call($('#tabbar').querySelectorAll('button'),function(b){b.querySelector('.ti').innerHTML=icon(b.dataset.tab);});

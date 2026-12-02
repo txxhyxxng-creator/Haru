@@ -6,5 +6,7 @@ window.FIREBASE_CONFIG = {
   storageBucket: "haru-99ebe.firebasestorage.app",
   messagingSenderId: "212667844635",
   appId: "1:212667844635:web:01024fc2e1ab18cb2510be",
-  pushPublicKey: ""
+  pushPublicKey: "",
+  kakaoProviderId: "",
+  profileRequiredFrom: ""
 };

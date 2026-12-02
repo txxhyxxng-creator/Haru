@@ -205,6 +205,11 @@ button.chip { min-height: 44px; }
 .fld input:not([type=checkbox]), .fld select { width: 100%; min-width: 0; min-height: 48px; border: 1px solid #d5dcea; border-radius: 14px; padding: 7px 12px; background: var(--surface); font-size: 1rem; }
 .fld select { padding-right: 30px; }
 .fld input:focus-visible, .fld select:focus-visible { outline-offset: 0; }
+.fld > .picker { margin: 0; padding-inline: 12px; border: 1px solid #d5dcea; border-radius: 14px; background: var(--surface); color: var(--text); font-weight: 400; }
+/* iOS can add native date and time input padding outside a percentage width. */
+.fld .picker input { display: block; max-width: 100%; min-height: 46px; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.fld .picker input:focus-visible { outline: 0; }
+.fld > .picker:focus-within { outline: 2px solid var(--accent); }
 .color-field { min-width: 0; margin: 14px 0 0; padding: 0; border: 0; }
 .color-field legend { padding: 0; margin-bottom: 6px; color: var(--sub); font-size: .875rem; font-weight: 600; }
 .color-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
@@ -270,13 +275,19 @@ button.chip { min-height: 44px; }
 .hrow .r { color: var(--sub); font-size: .875rem; text-align: right; }
 .hrow span { min-width: 0; overflow-wrap: anywhere; }
 button.hrow { width: 100%; text-align: left; }
+button.hrow .r { margin-inline-start: auto; }
 .hrow > svg { width: 16px; height: 16px; color: var(--sub); }
+.week-start select { min-height: 44px; border: 1px solid var(--line); border-radius: 12px; padding: 0 10px; background: var(--surface); }
 .study-row { display: block; }
 .study-row > div:first-child { display: flex; justify-content: space-between; gap: 8px; }
 .note { color: var(--sub); font-size: .875rem; line-height: 1.6; }
 .login { max-width: 400px; margin: min(11vh, 108px) auto 0; padding: 28px 20px 22px; text-align: center; background: white; border: 1px solid var(--line); border-radius: var(--panel-radius); box-shadow: var(--panel-shadow); }
 .login .logo { width: 76px; height: 76px; border-radius: 22px; margin-bottom: 15px; }
 .login p { color: var(--sub); font-size: .9rem; }
+.social-actions { display: grid; gap: 8px; max-width: 224px; margin: 18px auto 0; }
+.social-actions .btn { margin: 0; }
+.kakao-login { display: block; min-height: 46px; border-radius: 12px; }
+.kakao-login img { display: block; width: 100%; height: auto; }
 #toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tab-h) + var(--tab-bottom) + 14px); background: var(--text); color: white; font-size: .875rem; padding: 8px 14px; border-radius: 14px; z-index: 30; max-width: 90vw; text-align: center; pointer-events: none; }
 body.timing #toast { bottom: calc(var(--tab-h) + var(--tab-bottom) + 77px); }
 #toast:not([hidden]) { animation: toast-in 160ms var(--ease-out); }
@@ -292,7 +303,7 @@ body.timing #toast { bottom: calc(var(--tab-h) + var(--tab-bottom) + 77px); }
   #app { padding-top: calc(env(safe-area-inset-top) + 40px); }
   .day-overview { grid-template-columns: 1.6fr 1fr; align-items: start; }
   .week { min-height: 110px; }
-  .checklists { grid-template-columns: 1fr 1fr; align-items: start; }
+  .checklists.life-lists { grid-template-columns: 1fr 1fr; align-items: start; }
   .checklist:first-child { grid-column: 1 / -1; }
   .sheet { bottom: 16px; border-radius: 26px; }
 }

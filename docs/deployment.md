@@ -2,7 +2,7 @@
 
 ## 로컬에서 열기
 
-프로젝트 폴더에서 `py -3 -m http.server 8765 --bind 127.0.0.1`을 실행하고 `http://127.0.0.1:8765/`를 연다. Firebase 설정이 비어 있으면 계획과 기록은 해당 브라우저에 저장된다. 서버를 처음 연 상태에서 페이지를 불러오면 이후 오프라인에서도 다시 열 수 있다.
+프로젝트 폴더에서 `py -3 -m http.server 8765 --bind 127.0.0.1`을 실행하고 `http://127.0.0.1:8765/`를 연다. 실제 Google 로그인을 사용하려면 로컬 주소를 해당 Firebase 프로젝트의 승인된 도메인에 추가한다. 계정과 문자 인증을 개발 중에 확인할 때는 Firebase Authentication 및 Firestore 에뮬레이터를 사용한다.
 
 ## GitHub와 Vercel 배포
 
@@ -23,7 +23,21 @@
 
 기기에서 처음 연결하는 계정에 저장 데이터가 있으면 계정의 상태를 불러온다. 여러 기기에서 수정할 때는 문서 전체의 최신 버전이 채택된다.
 
-## 생활 항목 푸시 알림
+## 카카오 로그인과 문자 인증 활성화
+
+1. 카카오디벨로퍼스에서 하루 앱의 **카카오 로그인**과 **OpenID Connect**를 켠다. REST API 키의 리디렉션 URI에 `https://haruplanner.vercel.app/__/auth/handler`를 추가한다. [카카오 로그인 설정](https://developers.kakao.com/docs/ko/kakaologin/prerequisite)
+2. Firebase Authentication에서 OpenID Connect 제공자를 **Authorization Code Flow**로 추가한다. ID는 `oidc.kakao`, 발급자 주소는 `https://kauth.kakao.com`다. Client ID에는 카카오 REST API 키를, Client Secret에는 카카오 클라이언트 시크릿을 입력한다. 시크릿은 콘솔에 입력한다. [Firebase OIDC 연동](https://firebase.google.com/docs/auth/web/openid-connect)
+3. Firebase Authentication 설정에서 로그인 제공자마다 별도 계정을 만들 수 있게 한다. Identity Platform 설정의 `signIn.allowDuplicateEmails`가 `true`인지 확인한다. Google과 카카오의 이메일 주소가 같아도 기록은 각각의 계정에 저장된다. [Identity Platform 계정 설정](https://docs.cloud.google.com/identity-platform/docs/reference/rest/v2/Config)
+4. Firebase 프로젝트에 Blaze 결제를 연결하고 Authentication에서 **전화번호** 제공자를 켠다. SMS 지역 정책은 대한민국(✓ `KR`)을 허용한다. 콘솔의 테스트 번호로 문자 등록, 다른 계정의 중복 번호 거절, 번호 변경을 검증한다. 실제 SMS 발송에는 요금이 적용된다. [Firebase 전화번호 인증](https://firebase.google.com/docs/auth/web/phone-auth) · [Firebase SMS 한도](https://firebase.google.com/docs/auth/limits)
+5. 카카오 로그인과 문자 인증이 준비되면 `firebase-config.js`에서 `kakaoProviderId`를 `oidc.kakao`로, `profileRequiredFrom`을 출시 시각(ISO 8601 UTC)으로 설정한다. 그 시각 이후 가입자는 닉네임과 번호 인증을 완료해야 한다. 기존 계정은 설정에서 정보를 등록할 수 있다. 서비스 워커 캐시 버전을 올리고 Vercel에 배포한 뒤 아이폰 홈 화면 앱에서 두 로그인 방법을 확인한다.
+
+## 생활 항목 알림
+
+할 일과 루틴의 알림 시간은 계정에 저장된다. 카카오톡 알림톡 발송은 사업자등록 이후 연결한다.
+
+### 기존 Web Push 구현
+
+운영 설정의 `pushPublicKey`는 비어 있다. 아래 내용은 기존 Web Push 구현의 설정 기록이다.
 
 아이폰은 iOS 16.4 이상에서 홈 화면에 설치된 웹앱에 Web Push를 지원한다. 발송에는 Firebase Blaze 프로젝트의 Cloud Functions와 Cloud Scheduler를 사용한다. 알림 시간은 알림을 켠 기기의 시간대를 기준으로 한다. 앱이 열려 있지 않아도 서버가 매분 예정된 항목을 확인하고, 이미 완료한 항목은 건너뛴다. [WebKit의 홈 화면 Web Push 안내](https://webkit.org/blog/13878/) · [Firebase 예약 함수](https://firebase.google.com/docs/functions/schedule-functions)
 
