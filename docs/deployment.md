@@ -16,19 +16,10 @@
 
 ## Google 로그인과 계정 저장
 
-1. Firebase 콘솔에서 웹 앱을 등록하고 `firebase-config.js`에 웹 앱 설정을 복사한다. Authentication에서 Google 로그인을 켜고 Firestore 데이터베이스를 만든다.
-2. 프로젝트 폴더에서 `firebase deploy --only firestore:rules --project PROJECT_ID`를 실행한다. 규칙은 본인 계정의 데이터에만 접근을 허용한다. 현재 Firebase 프로젝트에 다른 앱의 규칙도 있다면 기존 규칙에 플래너 경로를 병합한 뒤 배포한다.
-3. Firebase Authentication의 승인된 도메인에 `haruplanner.vercel.app`을 추가한다. 사파리 홈 화면에서 리디렉션 로그인을 쓰려면 이 호스트를 `authDomain`으로 설정하고, Google OAuth 클라이언트의 승인된 리디렉션 URI에 `https://haruplanner.vercel.app/__/auth/handler`를 추가한다. 리포지토리 루트의 `vercel.json`에 아래 `rewrites` 속성을 추가하고 `PROJECT_ID`를 바꾼 뒤 `main`에 푸시한다. [Firebase 리디렉션 로그인 가이드](https://firebase.google.com/docs/auth/web/redirect-best-practices) · [Vercel 프록시 문서](https://vercel.com/docs/routing/rewrites)
-
-   ```json
-   {
-     "rewrites": [
-       { "source": "/__/auth/:path*", "destination": "https://PROJECT_ID.firebaseapp.com/__/auth/:path*" }
-     ]
-   }
-   ```
-
-4. 사파리에서 설치한 앱을 열어 Google 로그인 후 돌아오는지 확인한다. Vercel에서 이 흐름이 막히면 같은 Firebase 프로젝트의 `PROJECT_ID.firebaseapp.com`에 정적 앱을 Firebase Hosting으로 배포하고 해당 호스트를 `authDomain`으로 사용한다. 이전 배포 주소에서 기기 저장을 사용했다면 설정 탭에서 백업을 내보낸 뒤 새 앱에서 가져온다.
+1. Firebase 프로젝트 `haru-99ebe`의 웹 앱 설정은 `firebase-config.js`에 있다. Firebase Authentication에서 Google 로그인을 켜고 Firestore 데이터베이스를 만든다.
+2. 프로젝트 폴더에서 `firebase deploy --only firestore:rules --project haru-99ebe`를 실행한다. 규칙은 본인 계정의 데이터에만 접근을 허용한다. 현재 Firebase 프로젝트에 다른 앱의 규칙도 있다면 기존 규칙에 플래너 경로를 병합한 뒤 배포한다.
+3. Firebase Authentication의 승인된 도메인에 `haruplanner.vercel.app`을 추가한다. Google OAuth 클라이언트의 승인된 리디렉션 URI에 `https://haruplanner.vercel.app/__/auth/handler`를 추가한다. `firebase-config.js`는 운영 주소를 `authDomain`으로 사용하고, `vercel.json`은 인증 경로를 `haru-99ebe.firebaseapp.com`으로 전달한다. [Firebase 리디렉션 로그인 가이드](https://firebase.google.com/docs/auth/web/redirect-best-practices) · [Vercel 프록시 문서](https://vercel.com/docs/routing/rewrites)
+4. 사파리에서 설치한 앱을 열어 Google 로그인 후 돌아오는지 확인한다. Vercel에서 이 흐름이 막히면 같은 Firebase 프로젝트의 `haru-99ebe.firebaseapp.com`에 정적 앱을 Firebase Hosting으로 배포하고 해당 호스트를 `authDomain`으로 사용한다. 이전 배포 주소에서 기기 저장을 사용했다면 설정 탭에서 백업을 내보낸 뒤 새 앱에서 가져온다.
 
 기기에서 처음 연결하는 계정에 저장 데이터가 있으면 계정의 상태를 불러온다. 기기에서 작성한 내용이 필요하면 로그인 전에 백업한다. 여러 기기에서 수정할 때는 문서 전체의 최신 버전이 채택된다.
 

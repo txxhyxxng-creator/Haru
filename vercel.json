@@ -4,6 +4,12 @@
   "installCommand": "",
   "buildCommand": "node scripts/prepare-vercel.cjs",
   "outputDirectory": "dist/vercel",
+  "rewrites": [
+    {
+      "source": "/__/auth/:path*",
+      "destination": "https://haru-99ebe.firebaseapp.com/__/auth/:path*"
+    }
+  ],
   "headers": [
     {
       "source": "/sw.js",
