@@ -1,0 +1,34 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      function isOwner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+
+      allow read, write: if isOwner();
+
+      match /plannerPushDevices/{deviceId} {
+        function validDevice() {
+          let data = request.resource.data;
+          return deviceId.matches('[0-9a-f]{64}') &&
+            data.timezone is string && data.timezone.size() <= 100 &&
+            data.startedAt is timestamp && data.subscription is map &&
+            data.subscription.endpoint is string && data.subscription.endpoint.size() <= 2048 &&
+            data.subscription.keys is map &&
+            data.subscription.keys.p256dh is string && data.subscription.keys.p256dh.size() == 87 &&
+            data.subscription.keys.auth is string && data.subscription.keys.auth.size() == 22;
+        }
+
+        allow get, delete: if isOwner();
+        allow create: if isOwner() && validDevice() &&
+          request.resource.data.keys().hasOnly(['subscription', 'timezone', 'startedAt']) &&
+          request.resource.data.startedAt == request.time;
+        allow update: if isOwner() && validDevice() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['subscription', 'timezone', 'startedAt']) &&
+          (request.resource.data.startedAt == resource.data.startedAt || request.resource.data.startedAt == request.time);
+      }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+/dist/
+/.vercel/
+/.firebase/
+node_modules/
+.env
+.env.*
+.secret.local
+*-debug.log
+*-debug.*.log
+planner-backup-*.json

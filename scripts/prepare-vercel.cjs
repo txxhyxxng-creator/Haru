@@ -1,0 +1,23 @@
+const { copyFileSync, mkdirSync } = require('node:fs');
+const { dirname, join, resolve } = require('node:path');
+
+const root = resolve(__dirname, '..');
+const output = join(root, 'dist', 'vercel');
+const assets = [
+  'index.html',
+  'style.css',
+  'app.js',
+  'sw.js',
+  'manifest.webmanifest',
+  'firebase-config.js',
+  'push-functions/schedule.js',
+  'icons/icon-180.png',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+];
+
+for (const asset of assets) {
+  const target = join(output, asset);
+  mkdirSync(dirname(target), { recursive: true });
+  copyFileSync(join(root, asset), target);
+}

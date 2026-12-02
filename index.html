@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>하루 (Haru)</title>
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="하루 (Haru)">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app"><div class="splash">불러오는 중…</div></main>
+<div id="timerbar" hidden></div>
+<nav id="tabbar" aria-label="주 메뉴" hidden>
+  <button data-a="tab" data-tab="today"><span class="ti" aria-hidden="true"></span><span>오늘</span></button>
+  <button data-a="tab" data-tab="subjects"><span class="ti" aria-hidden="true"></span><span>진도</span></button>
+  <button data-a="tab" data-tab="stats"><span class="ti" aria-hidden="true"></span><span>통계</span></button>
+  <button data-a="tab" data-tab="settings"><span class="ti" aria-hidden="true"></span><span>설정</span></button>
+</nav>
+<div id="modal" hidden></div>
+<div id="toast" role="status" hidden></div>
+<input type="file" id="importFile" accept="application/json,.json" hidden>
+<script defer src="firebase-config.js"></script>
+<script defer src="push-functions/schedule.js"></script>
+<script defer src="app.js"></script>
+</body>
+</html>
