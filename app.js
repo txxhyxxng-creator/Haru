@@ -56,7 +56,12 @@ var icons={
   today:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4m-14 3h18m-13 5 2 2 5-5"/>',
   subjects:'<path d="M4 20V6a2 2 0 0 1 2-2h13v17H7a3 3 0 0 1 0-6h12M8 8h7m-7 3h5"/>',
   stats:'<path d="M4 4v16h16M8 15v-3m5 3V8m5 7V5"/>',
-  settings:'<path d="M4 6h16M4 12h16M4 18h16"/><path fill="white" d="M8 4h4v4H8zm5 6h4v4h-4zM7 16h4v4H7z"/>',
+  settings:'<path d="M4 6h4m4 0h8M4 12h9m4 0h3M4 18h3m4 0h9"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
+  task:'<rect x="5" y="5" width="14" height="14" rx="4"/><path d="m9 12 2 2 4-4"/>',
+  repeat:'<path d="M4 10V8a3 3 0 0 1 3-3h12m-3-3 3 3-3 3m4 6v2a3 3 0 0 1-3 3H5m3-3-3 3 3 3"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  close:'<path d="m6 6 12 12M18 6 6 18"/>',
+  clock:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
   play:'<path d="m9 6 9 6-9 6Z"/>',
   left:'<path d="m14 6-6 6 6 6"/>',
   right:'<path d="m10 6 6 6-6 6"/>',
@@ -338,8 +343,8 @@ function rowHtml(x,opt){
     (x.kind==='plan'&&!opt.noPlay?'<button class="play" data-a="timerStart" data-subject="'+esc(x.ref.subjectId)+'" aria-label="타이머 시작">'+icon('play')+'</button>':'')+
   '</div>';
 }
-function section(title,list,emptyMsg,addAct){
-  return '<section class="checklist"><h2>'+title+'<span class="count">'+list.length+'</span><button aria-label="'+title+' 추가" data-a="'+addAct+'">+ 추가</button></h2>'+
+function section(title,list,emptyMsg,addAct,mark){
+  return '<section class="checklist"><h2><span class="section-mark">'+icon(mark)+'</span>'+title+'<span class="count">'+list.length+'</span><button aria-label="'+title+' 추가" data-a="'+addAct+'">'+icon('plus')+'추가</button></h2>'+
     (list.length?list.map(function(x){return rowHtml(x);}).join(''):'<div class="empty">'+emptyMsg+'</div>')+'</section>';
 }
 function viewToday(){
@@ -360,21 +365,23 @@ function viewToday(){
   var todaySec=studySec(function(x){return x.date===date;});
   var pct=Math.round(r.r*100);
   return '<div class="head today-head"><div><div class="sm">'+(date===td?'오늘':parseYmd(date).getFullYear()+'년')+'</div><h1>'+dateLabel(date)+'</h1></div>'+
-      (date!==td?'<button class="link" data-a="goToday">오늘로</button>':'')+'<button class="btn primary new-item" data-a="add">+ 추가</button></div>'+
+      (date!==td?'<button class="link" data-a="goToday">오늘로</button>':'')+'<button class="btn primary new-item" data-a="add">'+icon('plus')+'추가</button></div>'+
     '<div class="day-overview"><div><div class="week"><button class="nav" data-a="weekShift" data-n="-7" aria-label="이전 주">'+icon('left')+'</button>'+wk+'<button class="nav" data-a="weekShift" data-n="7" aria-label="다음 주">'+icon('right')+'</button></div>'+(dd?'<div class="chips countdowns">'+dd+'</div>':'')+'</div>'+
-    '<div class="card day-progress"><div><div class="cap">하루 달성률</div><div class="big">'+(r.total?pct+'%':'–')+'</div></div><div class="progress-meta"><div class="cap">'+r.total+'개 중 '+r.done+'개 완료</div><div class="bar"><i style="width:'+pct+'%"></i></div>'+(todaySec?'<div class="cap study-today">공부 '+fmtDur(todaySec)+'</div>':'')+'</div></div></div>'+
+    '<div class="card day-progress"><div class="progress-meta"><div class="cap">하루 달성률</div><div class="progress-count">'+
+      (r.total?r.total+'개 중 '+r.done+'개 완료':'등록한 계획이 없어요')+'</div>'+(todaySec?'<div class="cap study-today">'+icon('clock')+'공부 '+fmtDur(todaySec)+'</div>':'')+'</div>'+
+      '<div class="progress-ring" style="--progress:'+pct+'%"><strong class="big">'+(r.total?pct+'%':'–')+'</strong></div></div></div>'+
     (activeCats.length?'<div class="chips filters">'+chips+'</div>':'')+
-    '<div class="checklists">'+section('학습 계획',t.plans.filter(f),'등록한 학습 계획이 없습니다.','addPlan')+
-    section('할 일',t.todos.filter(f),'등록한 할 일이 없습니다.','addTodo')+
-    section('루틴·습관',t.routines.filter(f),'예정된 루틴이 없습니다.','addRoutine')+'</div>';
+    '<div class="checklists">'+section('학습 계획',t.plans.filter(f),'등록한 학습 계획이 없습니다.','addPlan','subjects')+
+    section('할 일',t.todos.filter(f),'등록한 할 일이 없습니다.','addTodo','task')+
+    section('루틴·습관',t.routines.filter(f),'예정된 루틴이 없습니다.','addRoutine','repeat')+'</div>';
 }
 function viewSubjects(){
   if(ui.subjectId&&subj(ui.subjectId))return viewSubjectDetail(subj(ui.subjectId));
   ui.subjectId=null;
-  var h='<div class="head"><h1>과목 진도</h1><button class="btn primary new-item" data-a="addCategory" data-scope="study">+ 학습 카테고리</button></div>';
+  var h='<div class="head"><h1>과목 진도</h1><button class="btn primary new-item" data-a="addCategory" data-scope="study">'+icon('plus')+'학습 카테고리</button></div>';
   categoriesFor('study').forEach(function(c){
     var categoryId=esc(c.id);
-    h+='<section class="subject-group"><div class="group-head"><h2>'+esc(c.name)+'</h2><button class="link" data-a="editCategory" data-id="'+categoryId+'" aria-label="'+esc(c.name)+' 수정">수정</button><button class="link" data-a="addSubject" data-category="'+categoryId+'">+ 과목</button></div>';
+    h+='<section class="subject-group"><div class="group-head"><span class="section-mark">'+icon('subjects')+'</span><h2>'+esc(c.name)+'</h2><button class="link" data-a="editCategory" data-id="'+categoryId+'" aria-label="'+esc(c.name)+' 수정">수정</button><button class="link tint" data-a="addSubject" data-category="'+categoryId+'">'+icon('plus')+'과목</button></div>';
     var list=S.subjects.filter(function(s){return s.categoryId===c.id;});
     if(!list.length)h+='<div class="empty">과목을 추가하고 날짜별 계획을 세워 보세요.</div>';
     list.forEach(function(s){
@@ -402,14 +409,17 @@ function viewSubjectDetail(s){
       (p.r===null?'':'<div class="big">'+pct+'</div><div class="bar"><i style="width:'+pct+'"></i></div>')+
       '<div class="cap" style="margin-top:8px">'+p.text+'</div>'+
       '<div class="cap" style="margin-top:10px">공부 시간: 최근 7일 '+fmtDur(wsec)+' · 누적 '+fmtDur(sec)+'</div></div>'+
-    '<div class="sheet-foot" style="margin-top:0"><button class="btn" data-a="timerStart" data-subject="'+esc(s.id)+'">'+icon('play')+' 타이머 시작</button><button class="btn primary" data-a="addPlan" data-subject="'+esc(s.id)+'">+ 진도 계획</button></div>'+
-    '<h2>남은 계획 ('+todo.length+')</h2>'+(todo.length?todo.map(mk).join(''):'<div class="empty">남은 계획이 없습니다.</div>')+
-    '<h2>완료 ('+done.length+')</h2>'+(done.length?done.map(mk).join(''):'<div class="empty">아직 완료한 계획이 없습니다.</div>');
+    '<div class="sheet-foot detail-actions"><button class="btn" data-a="timerStart" data-subject="'+esc(s.id)+'">'+icon('play')+'타이머 시작</button><button class="btn primary" data-a="addPlan" data-subject="'+esc(s.id)+'">'+icon('plus')+'진도 계획</button></div>'+
+    panel('남은 계획 ('+todo.length+')',todo.length?todo.map(mk).join(''):'<div class="empty">남은 계획이 없습니다.</div>')+
+    panel('완료 ('+done.length+')',done.length?done.map(mk).join(''):'<div class="empty">아직 완료한 계획이 없습니다.</div>');
+}
+function panel(title,content,action){
+  return '<section class="panel"><h2>'+title+(action||'')+'</h2>'+content+'</section>';
 }
 function viewStats(){
   var td=today(),bars='',i,d,r,sum=0,cnt=0;
   for(i=6;i>=0;i--){d=addDays(td,-i);r=rateOf(d);if(r.total){sum+=r.r;cnt++;}
-    bars+='<div class="b"><span>'+(r.total?Math.round(r.r*100):'')+'</span><i style="height:'+Math.round(r.r*80)+'%"></i><span>'+WD[parseYmd(d).getDay()]+'</span></div>';}
+    bars+='<div class="b'+(r.total?'':' no-data')+'"><span>'+(r.total?Math.round(r.r*100)+'%':'')+'</span><i style="height:'+Math.round(r.r*80)+'%"></i><span>'+WD[parseYmd(d).getDay()]+'</span></div>';}
   var now=parseYmd(td),y=now.getFullYear(),m=now.getMonth(),first=new Date(y,m,1).getDay(),last=new Date(y,m+1,0).getDate();
   var cal=WD.map(function(w){return '<span class="w">'+w+'</span>';}).join('');
   for(i=0;i<first;i++)cal+='<span></span>';
@@ -426,9 +436,9 @@ function viewStats(){
   var study=rows.map(function(o){return '<div class="hrow study-row"><div><span>'+esc(subjectName(o.s))+'</span><span class="r">'+fmtDur(o.v)+'</span></div><div class="bar"><i style="width:'+(maxs?Math.round(o.v/maxs*100):0)+'%"></i></div></div>';}).join('');
   return '<div class="head"><h1>통계</h1></div>'+
     '<div class="card"><div class="cap">최근 7일 평균 달성률</div><div class="big">'+(cnt?Math.round(sum/cnt*100)+'%':'–')+'</div><div class="bars">'+bars+'</div></div>'+
-    '<h2>'+(m+1)+'월 달성 현황</h2><div class="cal">'+cal+'</div>'+
-    '<h2>루틴 연속 달성</h2>'+(rout||'<div class="empty">등록된 루틴이 없습니다.</div>')+
-    '<h2>공부 시간 (최근 7일 · 총 '+fmtDur(wtotal)+')</h2>'+(study||'<div class="empty">과목을 추가하면 과목별 공부 시간이 표시됩니다.</div>');
+    panel((m+1)+'월 달성 현황','<div class="cal">'+cal+'</div>')+
+    panel('루틴 연속 달성',rout||'<div class="empty">등록된 루틴이 없습니다.</div>')+
+    panel('공부 시간 (최근 7일 · 총 '+fmtDur(wtotal)+')',study||'<div class="empty">과목을 추가하면 과목별 공부 시간이 표시됩니다.</div>');
 }
 function viewSettings(){
   var acc;
@@ -438,12 +448,12 @@ function viewSettings(){
   var cats=categoriesFor('life').map(function(c){return '<button class="hrow" data-a="editCategory" data-id="'+esc(c.id)+'"><span class="l"><span class="dot" style="background:'+categoryColor(c)+'"></span>'+esc(c.name)+'</span><span class="r">수정</span></button>';}).join('');
   var dds=S.ddays.slice().sort(function(a,b){return a.date<b.date?-1:1;}).map(function(x){return '<button class="hrow" data-a="editDday" data-id="'+x.id+'"><span class="l">'+esc(x.title)+'</span><span class="r">'+x.date+' · '+ddayText(x.date)+' ›</span></button>';}).join('');
   return '<div class="head"><h1>설정</h1></div>'+
-    '<h2>계정</h2>'+acc+
-    '<h2>생활 카테고리<button data-a="addCategory" data-scope="life">+ 추가</button></h2>'+cats+
-    '<h2>푸시 알림</h2>'+pushSettings()+
-    '<h2>D-day<button data-a="addDday">+ 추가</button></h2>'+(dds||'<div class="empty">시험일을 등록하면 오늘 화면에 표시됩니다.</div>')+
-    '<h2>백업</h2><button class="hrow" data-a="export"><span>백업 파일 내보내기</span><span class="r">›</span></button><button class="hrow" data-a="import"><span>백업 파일 가져오기</span><span class="r">›</span></button>'+
-    '<h2>홈 화면에 추가</h2><div class="note">사파리에서 이 페이지를 연 뒤 공유 버튼 → "홈 화면에 추가"를 누르면 앱처럼 전체 화면으로 실행됩니다.</div>';
+    panel('계정',acc)+
+    panel('생활 카테고리',cats,'<button data-a="addCategory" data-scope="life" aria-label="생활 카테고리 추가">'+icon('plus')+'추가</button>')+
+    panel('푸시 알림',pushSettings())+
+    panel('D-day',dds||'<div class="empty">시험일을 등록하면 오늘 화면에 표시됩니다.</div>','<button data-a="addDday" aria-label="D-day 추가">'+icon('plus')+'추가</button>')+
+    panel('백업','<button class="hrow" data-a="export"><span>백업 파일 내보내기</span>'+icon('right')+'</button><button class="hrow" data-a="import"><span>백업 파일 가져오기</span>'+icon('right')+'</button>')+
+    panel('홈 화면에 추가','<div class="note">사파리에서 이 페이지를 연 뒤 공유 버튼 → "홈 화면에 추가"를 누르면 앱처럼 전체 화면으로 실행됩니다.</div>');
 }
 function viewLogin(){
   return '<div class="login"><img class="logo" src="icons/icon-192.png" alt=""><h1>하루 (Haru)</h1><p>Google 계정으로 로그인하면 계획과 기록을 동기화할 수 있습니다.</p><button class="btn primary block" data-a="login">Google 계정으로 로그인</button><button class="btn block" data-a="localMode">이 기기에서 시작</button></div>';
@@ -458,7 +468,6 @@ function render(){
   app.innerHTML=v();
   Array.prototype.forEach.call(tb.querySelectorAll('button'),function(b){
     var current=b.dataset.tab===ui.tab;
-    b.classList.toggle('on',current);
     if(current)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
   });
   renderTimer();
@@ -484,9 +493,11 @@ function formError(message){
   var error=$('#formError');error.textContent=message;error.hidden=false;error.focus();return false;
 }
 function openSheet(title,body,onSubmit,onDelete,quick){
-  var m=$('#modal');sheetDel=onDelete||null;
-  if(m.hidden)sheetTrigger=document.activeElement;
-  m.innerHTML='<div class="sheet-bg" data-a="closeSheet"></div><form class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" novalidate><div class="sheet-head"><h3 id="sheetTitle" tabindex="-1">'+title+'</h3><button type="button" class="x" data-a="closeSheet" aria-label="닫기">✕</button></div>'+body+
+  var m=$('#modal'),active=document.activeElement;
+  sheetDel=onDelete||null;
+  var enter=m.hidden&&!(active&&active.matches(':focus-visible'));
+  if(m.hidden)sheetTrigger=active;
+  m.innerHTML='<div class="sheet-bg" data-a="closeSheet"></div><form class="sheet'+(enter?' sheet-enter':'')+'" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" novalidate><div class="sheet-head"><h3 id="sheetTitle" tabindex="-1">'+title+'</h3><button type="button" class="x" data-a="closeSheet" aria-label="닫기">'+icon('close')+'</button></div>'+body+
     (onSubmit?'<div id="formError" class="form-error" tabindex="-1" hidden></div><div class="sheet-foot">'+(onDelete?'<button type="button" class="btn danger" data-a="sheetDelete">삭제</button>':'')+(quick?'<button type="submit" class="btn" data-next="true">저장하고 다음</button>':'')+'<button type="submit" class="btn primary">저장</button></div>':'')+'</form>';
   m.hidden=false;
   document.body.classList.add('sheet-open');
@@ -648,7 +659,14 @@ var A={
     else{var it=byId(S.items,d.id);if(it)itemForm(it.type,it);}
   },
   add:function(){
-    openSheet('무엇을 추가할까요?','<div class="menu"><button type="button" data-a="addTodo">할 일<small>선택한 날짜에 한 번 하는 일</small></button><button type="button" data-a="addRoutine">루틴·습관<small>요일별 또는 일정한 간격으로 반복</small></button><button type="button" data-a="addPlan">학습 계획<small>과목별 강의·페이지·단원·문제·회독 분량</small></button></div>');
+    var options=[
+      {action:'addTodo',mark:'task',title:'할 일',description:'선택한 날짜에 한 번 하는 일'},
+      {action:'addRoutine',mark:'repeat',title:'루틴·습관',description:'요일별 또는 일정한 간격으로 반복'},
+      {action:'addPlan',mark:'subjects',title:'학습 계획',description:'과목별 강의·페이지·단원·문제·회독 분량'}
+    ].map(function(option){
+      return '<button type="button" data-a="'+option.action+'"><span class="section-mark">'+icon(option.mark)+'</span><span><b>'+option.title+'</b><small>'+option.description+'</small></span>'+icon('right')+'</button>';
+    }).join('');
+    openSheet('무엇을 추가할까요?','<div class="menu">'+options+'</div>');
   },
   addTodo:function(){itemForm('todo');},
   addRoutine:function(){itemForm('routine');},
