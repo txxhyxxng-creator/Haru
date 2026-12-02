@@ -291,12 +291,13 @@ function subjProgress(s){
   var ps=S.plans.filter(function(p){return p.subjectId===s.id;});
   var doneCnt=ps.filter(function(p){return p.done;}).length;
   var late=ps.filter(function(p){return !p.done&&p.date<today();}).length;
-  var res={plans:ps.length,donePlans:doneCnt,late:late};
+  var res={late:late};
   if(s.total>0){
     var amt=0;ps.forEach(function(p){if(p.done&&p.unit===s.unit)amt+=planAmount(p);});
-    res.r=Math.min(1,amt/s.total);res.text=amt+' / '+s.total+UNIT_SUFFIX[s.unit];
+    res.r=Math.min(1,amt/s.total);res.label='전체 진도율';res.text=amt+' / '+s.total+UNIT_SUFFIX[s.unit];
   }else{
-    res.r=ps.length?doneCnt/ps.length:0;res.text='계획 '+doneCnt+' / '+ps.length+' 완료';
+    res.r=ps.length?doneCnt/ps.length:null;res.label='등록한 계획 달성률';
+    res.text=ps.length?'등록한 계획 '+ps.length+'개 중 '+doneCnt+'개 완료':'등록한 계획이 없습니다.';
   }
   return res;
 }
@@ -378,8 +379,10 @@ function viewSubjects(){
     if(!list.length)h+='<div class="empty">과목을 추가하고 날짜별 계획을 세워 보세요.</div>';
     list.forEach(function(s){
     var p=subjProgress(s),sec=studySec(function(x){return x.subjectId===s.id;});
-    h+='<button class="subj" data-a="openSubject" data-id="'+esc(s.id)+'"><span class="t"><span>'+esc(s.name)+'</span><small>'+Math.round(p.r*100)+'%</small></span>'+
-      '<div class="bar"><i style="width:'+Math.round(p.r*100)+'%"></i></div>'+
+    var pct=Math.round(p.r*100)+'%';
+    h+='<button class="subj" data-a="openSubject" data-id="'+esc(s.id)+'"><span class="t"><span>'+esc(s.name)+'</span>'+
+      (p.r===null?'':'<small>'+p.label+' '+pct+'</small>')+'</span>'+
+      (p.r===null?'':'<div class="bar"><i style="width:'+pct+'"></i></div>')+
       '<div class="m">'+p.text+(p.late?' · 지난 미완료 '+p.late+'개':'')+(sec?' · 누적 '+fmtDur(sec):'')+'</div></button>';
     });
     h+='</section>';
@@ -388,13 +391,16 @@ function viewSubjects(){
 }
 function viewSubjectDetail(s){
   var p=subjProgress(s),c=cat(s.categoryId),td=today();
+  var pct=Math.round(p.r*100)+'%';
   var ps=S.plans.filter(function(x){return x.subjectId===s.id;}).sort(function(a,b){return a.date<b.date?-1:(a.date>b.date?1:0);});
   var todo=ps.filter(function(x){return !x.done;}),done=ps.filter(function(x){return x.done;}).reverse();
   var mk=function(x){return rowHtml({kind:'plan',ref:x,done:!!x.done,cat:s.categoryId},{showDate:true,noPlay:true});};
   var sec=studySec(function(x){return x.subjectId===s.id;}),wsec=studySec(function(x){return x.subjectId===s.id&&x.date>addDays(td,-7);});
   return '<div class="head"><button class="link" data-a="backSubjects">'+icon('left')+' 과목 목록</button><button class="link" data-a="editSubject" data-id="'+esc(s.id)+'">수정</button></div>'+
     '<div class="head detail-head"><div><div class="sm">'+esc(c.name)+'</div><h1>'+esc(s.name)+'</h1></div></div>'+
-    '<div class="card"><div class="cap">'+esc(c.name)+' · '+p.text+'</div><div class="big">'+Math.round(p.r*100)+'%</div><div class="bar"><i style="width:'+Math.round(p.r*100)+'%"></i></div>'+
+    '<div class="card"><div class="cap">'+p.label+'</div>'+
+      (p.r===null?'':'<div class="big">'+pct+'</div><div class="bar"><i style="width:'+pct+'"></i></div>')+
+      '<div class="cap" style="margin-top:8px">'+p.text+'</div>'+
       '<div class="cap" style="margin-top:10px">공부 시간: 최근 7일 '+fmtDur(wsec)+' · 누적 '+fmtDur(sec)+'</div></div>'+
     '<div class="sheet-foot" style="margin-top:0"><button class="btn" data-a="timerStart" data-subject="'+esc(s.id)+'">'+icon('play')+' 타이머 시작</button><button class="btn primary" data-a="addPlan" data-subject="'+esc(s.id)+'">+ 진도 계획</button></div>'+
     '<h2>남은 계획 ('+todo.length+')</h2>'+(todo.length?todo.map(mk).join(''):'<div class="empty">남은 계획이 없습니다.</div>')+
@@ -580,8 +586,8 @@ function subjectForm(s,categoryId){
   var o=s||{name:'',categoryId:categoryId||defCat('study'),unit:'lecture',total:''};
   var body='<label class="fld"><span>과목명</span><input name="name" maxlength="40" value="'+esc(o.name)+'" placeholder="예: 민법, 회계원리"></label>'+catSelect(o.categoryId,'study')+
     '<label class="fld"><span>기본 진도 단위</span>'+unitSelect(o.unit)+'</label>'+
-    '<label class="fld"><span>전체 분량 (선택 · 기본 단위 기준)</span><input type="number" inputmode="numeric" name="total" min="0" value="'+(o.total||'')+'" placeholder="예: 총 60강이면 60"></label>'+
-    '<div class="note">전체 분량을 넣으면 완료한 분량 기준으로, 비워 두면 완료한 계획 수 기준으로 진도율을 계산합니다.</div>';
+    '<label class="fld"><span>전체 분량 (선택)</span><input type="number" inputmode="numeric" name="total" min="0" value="'+(o.total||'')+'" placeholder="예: 총 60강이면 60" aria-describedby="subjectTotalHint"></label>'+
+    '<div class="note" id="subjectTotalHint">전체 강의 수나 분량을 모르면 비워 두세요. 과목 수정에서 나중에 입력할 수 있습니다.</div>';
   openSheet('과목'+(s?' 수정':' 추가'),body,function(fd){
     var name=fd.get('name').trim(),id=fd.get('categoryId'),total=Number(fd.get('total'));
     if(!name)return formError('과목명을 입력해 주세요.');
