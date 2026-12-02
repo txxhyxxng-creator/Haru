@@ -110,9 +110,9 @@ var icons={
   bell:'<path d="M18 9a6 6 0 0 0-12 0c0 6-2 6-2 8h16c0-2-2-2-2-8m-8 11a2 2 0 0 0 4 0"/>'
 };
 function icon(name){return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+icons[name]+'</svg>';}
-var reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+function prefersReducedMotion(){return window.matchMedia('(prefers-reduced-motion: reduce)').matches;}
 function animateUi(el,frames,duration){
-  if(el&&el.animate&&!reducedMotion.matches){
+  if(el&&el.animate&&!prefersReducedMotion()){
     return el.animate(frames,{duration:duration,easing:'cubic-bezier(.23, 1, .32, 1)'});
   }
 }
@@ -430,7 +430,7 @@ function rowHtml(x,opt){
   '</div>';
 }
 function section(title,list,emptyMsg,addAct,mark){
-  return '<section class="checklist"><h2><span class="section-mark">'+icon(mark)+'</span>'+title+'<span class="count">'+list.length+'</span><button aria-label="'+title+' 추가" data-a="'+addAct+'">'+icon('plus')+'추가</button></h2>'+
+  return '<section class="checklist" data-list="'+mark+'"><h2><span class="section-mark">'+icon(mark)+'</span>'+title+'<span class="count">'+list.length+'</span><button aria-label="'+title+' 추가" data-a="'+addAct+'">'+icon('plus')+'추가</button></h2>'+
     (list.length?list.map(function(x){return rowHtml(x);}).join(''):'<div class="empty">'+emptyMsg+'</div>')+'</section>';
 }
 function viewToday(){
@@ -440,13 +440,14 @@ function viewToday(){
   var start=addDays(date,-((parseYmd(date).getDay()-firstWeekday()+7)%7)),wk='';
   for(var i=0;i<7;i++){
     var d=addDays(start,i),day=parseYmd(d),rr=taskRate(tasksFor(d),ui.todayScope);
-    wk+='<button class="day'+(d===date?' sel':'')+(d===td?' today':'')+'" data-a="date" data-d="'+d+'" aria-label="'+dateLabel(d)+'" aria-pressed="'+(d===date)+'">'+WD[day.getDay()]+'<b>'+day.getDate()+'</b><i class="'+(rr.total?(rr.r>=1?'full':(rr.done?'some':'')):'')+'"></i></button>';
+    var weekday=day.getDay(),weekend=weekday===0?' sun':weekday===6?' sat':'';
+    wk+='<button class="day'+weekend+(d===date?' sel':'')+(d===td?' today':'')+'" data-a="date" data-d="'+d+'" aria-label="'+dateLabel(d)+'" aria-pressed="'+(d===date)+'">'+WD[weekday]+'<b>'+day.getDate()+'</b><i class="'+(rr.total?(rr.r>=1?'full':(rr.done?'some':'')):'')+'"></i></button>';
   }
   var dd=S.ddays.slice().sort(function(a,b){return a.date<b.date?-1:1;}).filter(function(x){return diffDays(x.date,td)>=0;})
     .map(function(x){return '<span class="chip dday">'+esc(x.title)+' '+ddayText(x.date)+'</span>';}).join('');
-  var scopes=[{id:'study',name:'공부'},{id:'life',name:'생활'}].map(function(scope){
+  var scopes=[{id:'study',name:'공부',mark:'subjects'},{id:'life',name:'생활',mark:'task'}].map(function(scope){
     var active=ui.todayScope===scope.id;
-    return '<button class="chip'+(active?' on':'')+'" data-a="todayScope" data-id="'+scope.id+'" aria-pressed="'+active+'">'+scope.name+'</button>';
+    return '<button class="scope-option" data-a="todayScope" data-id="'+scope.id+'" aria-pressed="'+active+'">'+icon(scope.mark)+scope.name+'</button>';
   }).join('');
   var lists=study?section('학습 계획',t.plans,'등록한 학습 계획이 없습니다.','addPlan','subjects'):
     section('할 일',t.todos,'등록한 할 일이 없습니다.','addTodo','task')+
@@ -456,12 +457,13 @@ function viewToday(){
   return '<div class="head today-head"><div><div class="sm">'+(date===td?'오늘':parseYmd(date).getFullYear()+'년')+'</div><h1>'+dateLabel(date)+'</h1></div>'+
       (date!==td?'<button class="link" data-a="goToday">오늘로</button>':'')+'<button class="btn primary new-item" data-a="add">'+icon('plus')+'추가</button></div>'+
     '<div class="day-overview"><div><div class="week"><button class="nav" data-a="weekShift" data-n="-7" aria-label="이전 주">'+icon('left')+'</button>'+wk+'<button class="nav" data-a="weekShift" data-n="7" aria-label="다음 주">'+icon('right')+'</button></div>'+(dd?'<div class="chips countdowns">'+dd+'</div>':'')+'</div>'+
+    '<div class="day-summary"><div class="scope-control" role="group" aria-label="오늘 보기">'+scopes+'</div>'+
     '<div class="card day-progress"><div class="progress-meta"><div class="cap">'+(study?'공부':'생활')+' 달성률</div><div class="progress-count">'+
       (r.total?r.total+'개 중 '+r.done+'개 완료':study?'등록한 학습 계획이 없어요':'예정된 생활 항목이 없어요')+'</div>'+(todaySec?'<div class="cap study-today">'+icon('clock')+'공부 '+fmtDur(todaySec)+'</div>':'')+'</div>'+
       '<div class="progress-ring"><svg viewBox="0 0 72 72" aria-hidden="true">'+
       '<circle class="ring-track" cx="36" cy="36" r="32"></circle><circle class="ring-value" cx="36" cy="36" r="32" pathLength="100" stroke-dasharray="'+pct+' 100"></circle>'+
-      '</svg><strong class="big">'+(r.total?pct+'%':'–')+'</strong></div></div></div>'+
-    '<div class="chips filters" role="group" aria-label="오늘 보기">'+scopes+'</div><div class="checklists'+(study?'':' life-lists')+'">'+lists+'</div>';
+      '</svg><strong class="big">'+(r.total?pct+'%':'–')+'</strong></div></div></div></div>'+
+    '<div class="checklists'+(study?'':' life-lists')+'">'+lists+'</div>';
 }
 function viewSubjects(){
   if(ui.subjectId&&subj(ui.subjectId))return viewSubjectDetail(subj(ui.subjectId));
@@ -566,10 +568,13 @@ function viewProfileGate(){
     '<button class="btn block" data-a="logout">로그아웃</button></div>';
 }
 function render(){
-  var app=$('#app'),tb=$('#tabbar');
+  var app=$('#app'),tb=$('#tabbar'),body=document.body;
+  var profilePending=fb.user&&needsProfile();
+  if(fb.checked&&!fb.loading&&fb.user&&!profilePending&&ui.tab==='today')body.dataset.todayScope=ui.todayScope;
+  else delete body.dataset.todayScope;
   if(!fb.checked){app.innerHTML='<div class="splash">불러오는 중…</div>';tb.hidden=true;return;}
   if(fb.loading){app.innerHTML='<div class="splash">'+(fb.error?'계정 데이터를 불러올 수 없습니다. 인터넷 연결과 Firebase 설정을 확인하고 다시 열어 주세요.':'계정 데이터를 불러오는 중…')+'</div>';tb.hidden=true;$('#timerbar').hidden=true;return;}
-  if(!fb.user||needsProfile()){app.innerHTML=fb.user?viewProfileGate():viewLogin();tb.hidden=true;$('#timerbar').hidden=true;document.body.classList.remove('timing');return;}
+  if(!fb.user||profilePending){app.innerHTML=fb.user?viewProfileGate():viewLogin();tb.hidden=true;$('#timerbar').hidden=true;body.classList.remove('timing');return;}
   tb.hidden=false;
   var v={today:viewToday,subjects:viewSubjects,stats:viewStats,settings:viewSettings}[ui.tab]||viewToday;
   app.innerHTML=v();
@@ -609,7 +614,7 @@ function clearSheet(m){
 }
 function closeSheet(pointer){
   var m=$('#modal'),sheet=m.querySelector('.sheet');
-  if(!pointer||!sheet||reducedMotion.matches||!sheet.animate){clearSheet(m);return;}
+  if(!pointer||!sheet||prefersReducedMotion()||!sheet.animate){clearSheet(m);return;}
   if(m.classList.contains('sheet-closing'))return;
   m.classList.add('sheet-closing');
   var backdrop=m.querySelector('.sheet-bg'),start=window.getComputedStyle(sheet);
