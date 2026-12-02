@@ -863,18 +863,27 @@ function renderDay(){
   if(!content)content='<div class="day-empty"><span class="section-mark">'+icon('today')+'</span><p>이날은 아직 계획이 없어요.</p></div>';
   if(content!==dayContent){$('#dayEntries').innerHTML=content;dayContent=content;}
 }
-function openDay(date,pointer){
+function openDay(date,pointer,origin){
   var m=$('#day-modal'),enter=pointer&&!prefersReducedMotion();
   dayDate=date;
-  m.innerHTML='<div class="day-scrim'+(enter?' sheet-bg-enter':'')+'" data-a="closeDay"></div><div class="day-stage">'+
-    '<section class="day-dialog'+(enter?' day-enter':'')+'" role="dialog" aria-labelledby="dayTitle">'+
+  m.innerHTML='<div class="day-scrim" data-a="closeDay"></div><div class="day-stage">'+
+    '<section class="day-dialog" role="dialog" aria-labelledby="dayTitle">'+
       '<header class="day-dialog-head"><span class="section-mark">'+icon('today')+'</span><div><h3 id="dayTitle" tabindex="-1"></h3><div id="daySummary" hidden></div></div>'+
         '<button class="x" data-a="closeDay" aria-label="하루 일정 닫기">'+icon('close')+'</button></header>'+
       '<div id="dayEntries" class="day-entries"></div>'+
       '<footer class="day-actions"><button class="btn primary" data-a="quickAddTodo" aria-haspopup="dialog">'+icon('plus')+'할 일 추가</button>'+
         '<button class="btn" data-a="addPlan" aria-haspopup="dialog">'+icon('subjects')+'학습 계획 추가</button></footer></section></div>';
   m.hidden=false;m.className='';dayContent='';
-  syncModalAccess();renderDay();$('#dayTitle').focus({preventScroll:true});
+  syncModalAccess();renderDay();
+  if(enter){
+    var dialog=m.querySelector('.day-dialog'),bounds=dialog.getBoundingClientRect();
+    var x=origin?(origin.left+origin.width/2-bounds.left-bounds.width/2)*.14:0;
+    var y=origin?(origin.top+origin.height/2-bounds.top-bounds.height/2)*.16:18;
+    dialog.style.setProperty('--day-from-x',Math.round(Math.max(-22,Math.min(22,x)))+'px');
+    dialog.style.setProperty('--day-from-y',Math.round(Math.max(-30,Math.min(30,y)))+'px');
+    dialog.classList.add('day-enter');m.querySelector('.day-scrim').classList.add('day-scrim-enter');
+  }
+  $('#dayTitle').focus({preventScroll:true});
 }
 function closeDay(pointer){
   if(!dayDate)return;
@@ -887,9 +896,10 @@ function closeDay(pointer){
   if(m.classList.contains('day-closing'))return;
   m.classList.add('day-closing');
   var scrim=m.querySelector('.day-scrim'),style=window.getComputedStyle(dialog);
-  var exit=animateUi(dialog,[{transform:style.transform,opacity:style.opacity},{transform:'translateY(10px) scale(.975)',opacity:0}],175,{fill:'forwards'});
-  animateUi(scrim,[{opacity:window.getComputedStyle(scrim).opacity},{opacity:0}],175,{fill:'forwards'});
-  dialog.classList.remove('day-enter');scrim.classList.remove('sheet-bg-enter');
+  var x=style.getPropertyValue('--day-from-x')||'0px',y=style.getPropertyValue('--day-from-y')||'18px';
+  var exit=animateUi(dialog,[{transform:style.transform,opacity:style.opacity},{transform:'translate3d('+x+','+y+',0) scale(.935)',opacity:0}],190,{fill:'forwards'});
+  animateUi(scrim,[{opacity:window.getComputedStyle(scrim).opacity},{opacity:0}],190,{fill:'forwards'});
+  dialog.classList.remove('day-enter');scrim.classList.remove('day-scrim-enter');
   exit.onfinish=function(){if(m.querySelector('.day-dialog')===dialog)clear();};
 }
 function coverDay(covered,motion){
@@ -1573,10 +1583,11 @@ var A={
   addPlan:function(d,pointer,trigger){
     planForm(null,{subjectId:d.subject||ui.subjectId,date:dayDate,pointer:pointer,trigger:trigger});
   },
-  planDay:function(d,pointer){
+  planDay:function(d,pointer,trigger){
+    var origin=pointer&&trigger&&trigger.isConnected?trigger.getBoundingClientRect():null;
     switchPlanDate(d.date,pointer);
     if(pointer)animateUi($('.plan-month-grid .plan-day[aria-pressed="true"] .plan-day-number'),[{transform:'scale(.96)'},{transform:'scale(1)'}],175);
-    openDay(d.date,pointer);
+    openDay(d.date,pointer,origin);
   },
   planMonthShift:function(d,pointer){
     var month=monthStart(ui.planDate,+d.n);
@@ -1648,7 +1659,7 @@ document.addEventListener('touchstart',function(e){
   var button=e.target.closest('.plan-day');
   if(!button||e.touches.length!==1)return;
   var touch=e.touches[0],date=button.dataset.date;
-  planTouch={start:date,end:date,x:touch.clientX,y:touch.clientY,active:false,timer:setTimeout(function(){
+  planTouch={start:date,end:date,button:button,x:touch.clientX,y:touch.clientY,active:false,timer:setTimeout(function(){
     if(!document.contains(button)){clearPlanTouch();return;}
     planTouch.active=true;paintPlanTouch();
   },360)};
@@ -1670,7 +1681,7 @@ document.addEventListener('touchend',function(e){
   if(!gesture||!gesture.active)return;
   e.preventDefault();
   if(gesture.start!==gesture.end)finishPlanRange(gesture.start,gesture.end);
-  else A.planDay({date:gesture.start},true);
+  else A.planDay({date:gesture.start},true,gesture.button);
 },{passive:false});
 document.addEventListener('touchcancel',clearPlanTouch);
 document.addEventListener('contextmenu',function(e){if(planTouch&&e.target.closest('.plan-day'))e.preventDefault();});
@@ -1678,7 +1689,7 @@ document.addEventListener('click',function(e){
   var el=e.target.closest('[data-a]');if(!el)return;
   var modal=topModal();
   if(modal&&(!modal.contains(el)||modal.classList.contains('sheet-closing')||modal.classList.contains('day-closing')))return;
-  var fn=A[el.dataset.a];if(fn)fn(el.dataset,e.detail>0,el);
+  var fn=A[el.dataset.a];if(fn)fn(el.dataset,e.detail>0||e.pointerType==='touch',el);
 });
 document.addEventListener('keydown',function(e){
   var modal=topModal();
