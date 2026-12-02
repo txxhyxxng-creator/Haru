@@ -660,11 +660,20 @@ function phoneRow(phone){
 function viewLogin(){
   var kakao=kakaoProvider();
   var actions=fb.ready?
-    '<p>'+(kakao?'로그인 방법별로 계획과 기록을 저장해요.':'계정에 로그인하고 계획과 기록을 저장하세요.')+'</p><div class="social-actions">'+
+    '<div class="social-actions">'+
     '<button class="google-login" data-a="login" data-provider="google">'+brandMark('google-g.png',18)+'<span>Google로 계속하기</span></button>'+
     (kakao?'<button class="kakao-login" data-a="login" data-provider="kakao">'+brandMark('kakao-mark.svg',14)+'<span>카카오로 계속하기</span></button>':'')+'</div>':
     '<p>로그인 서비스에 연결할 수 없어요.</p><button class="btn block" data-a="retryAuth">다시 연결</button>';
-  return '<div class="login"><img class="logo" src="icons/icon-192.png" alt=""><h1>하루 (Haru)</h1>'+actions+'</div>';
+  return '<section class="welcome" aria-labelledby="welcome-title">'+
+    '<div class="welcome-intro"><img class="welcome-logo" src="icons/icon-192.png" width="56" height="56" alt="">'+
+    '<h1 id="welcome-title">하루 <span lang="en">(Haru)</span></h1>'+
+    '<p>공부 계획과 생활 루틴을 챙기는 플래너</p></div>'+
+    '<div class="welcome-preview" aria-hidden="true"><div class="preview-sheet">'+
+    '<strong class="preview-title">오늘</strong>'+
+    '<div class="preview-week"><span>월</span><span>화</span><span class="preview-selected">수</span><span>목</span><span>금</span><span>토</span><span>일</span></div>'+
+    '<div class="preview-item preview-study"><span class="preview-check checked"></span><span>교육학 강의 듣기</span></div>'+
+    '<div class="preview-item preview-life"><span class="preview-check"></span><span>저녁 산책</span></div>'+
+    '</div></div><div class="welcome-access">'+actions+'</div></section>';
 }
 function viewProfileGate(){
   var phone=phoneEnrollmentRequired(fb.user);
@@ -673,19 +682,40 @@ function viewProfileGate(){
     '<button class="btn primary block" data-a="'+next+'">'+(next==='editPhone'?'휴대폰 인증':'닉네임 등록')+'</button>'+
     '<div class="settings-actions"><button data-a="logout">로그아웃</button><button class="withdraw-link" data-a="askWithdrawal">회원 탈퇴</button></div></div>';
 }
+var launchScreen=$('#launch-screen');
+function showLaunch(app,tabbar){
+  if(!launchScreen){
+    app.innerHTML='<div class="launch-screen" role="status"><img class="launch-icon" src="icons/icon-192.png" width="96" height="96" alt=""><span class="launch-status">하루를 준비하고 있어요.</span></div>';
+    launchScreen=app.firstElementChild;
+  }
+  if(launchScreen.parentNode!==app){
+    app.innerHTML='';app.appendChild(launchScreen);
+  }
+  app.classList.add('entry-screen');
+  tabbar.hidden=true;$('#timerbar').hidden=true;document.body.classList.remove('timing');
+}
 function render(){
   var app=$('#app'),tb=$('#tabbar'),body=document.body;
   var profilePending=fb.user&&needsProfile();
   if(fb.checked&&!fb.loading&&fb.user&&!fb.deleting&&!fb.withdrawing&&!profilePending&&ui.tab==='today')body.dataset.todayScope=ui.todayScope;
   else delete body.dataset.todayScope;
-  if(!fb.checked){app.innerHTML='<div class="splash">불러오는 중…</div>';tb.hidden=true;return;}
+  if(!fb.checked){showLaunch(app,tb);return;}
+  app.classList.remove('entry-screen');
   if(fb.user&&(fb.withdrawing||fb.deleting)){
     app.innerHTML=fb.withdrawing?'<div class="splash" role="status">회원 탈퇴를 처리하고 있어요.</div>':
       '<div class="login"><h1>회원 탈퇴 마무리</h1><p>본인을 다시 확인하고 탈퇴를 완료해 주세요.</p><button class="btn block danger" data-a="askWithdrawal">탈퇴 마무리</button><button class="btn block" data-a="logout">로그아웃</button></div>';
     tb.hidden=true;$('#timerbar').hidden=true;body.classList.remove('timing');return;
   }
-  if(fb.loading){app.innerHTML='<div class="splash">'+(fb.error?'계정 데이터를 불러올 수 없습니다. 인터넷 연결과 Firebase 설정을 확인하고 다시 열어 주세요.':'계정 데이터를 불러오는 중…')+'</div>';tb.hidden=true;$('#timerbar').hidden=true;return;}
-  if(!fb.user||profilePending){app.innerHTML=fb.user?viewProfileGate():viewLogin();tb.hidden=true;$('#timerbar').hidden=true;body.classList.remove('timing');return;}
+  if(fb.loading){
+    if(!fb.error){showLaunch(app,tb);return;}
+    app.innerHTML='<div class="splash">계정 데이터를 불러올 수 없습니다. 인터넷 연결과 Firebase 설정을 확인하고 다시 열어 주세요.</div>';
+    tb.hidden=true;$('#timerbar').hidden=true;return;
+  }
+  if(!fb.user||profilePending){
+    if(!fb.user)app.classList.add('entry-screen');
+    app.innerHTML=fb.user?viewProfileGate():viewLogin();
+    tb.hidden=true;$('#timerbar').hidden=true;body.classList.remove('timing');return;
+  }
   tb.hidden=false;
   var v={today:viewToday,subjects:viewSubjects,stats:viewStats,settings:viewSettings}[ui.tab]||viewToday;
   app.innerHTML=v();

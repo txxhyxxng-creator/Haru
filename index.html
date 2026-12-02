@@ -15,7 +15,14 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main id="app"><div class="splash">불러오는 중…</div></main>
+<main id="app" class="entry-screen">
+  <div id="launch-screen" class="launch-screen" role="status">
+    <img class="launch-icon" src="icons/icon-192.png" width="96" height="96" alt="">
+    <span class="launch-name" aria-hidden="true">하루 <span lang="en">Haru</span></span>
+    <span class="launch-progress" aria-hidden="true"></span>
+    <span class="launch-status">하루를 준비하고 있어요.</span>
+  </div>
+</main>
 <div id="timerbar" hidden></div>
 <nav id="tabbar" aria-label="주 메뉴" hidden>
   <button data-a="tab" data-tab="today"><span class="ti" aria-hidden="true"></span><span>오늘</span></button>
