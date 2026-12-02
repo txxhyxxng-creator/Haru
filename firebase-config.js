@@ -7,6 +7,6 @@ window.FIREBASE_CONFIG = {
   messagingSenderId: "212667844635",
   appId: "1:212667844635:web:01024fc2e1ab18cb2510be",
   pushPublicKey: "",
-  kakaoProviderId: "",
+  kakaoProviderId: "oidc.kakao",
   profileRequiredFrom: ""
 };
