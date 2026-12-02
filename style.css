@@ -252,6 +252,9 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 #timerbar .tn { flex: 1; min-width: 0; font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #timerbar .tt { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 1rem; white-space: nowrap; }
 #timerbar button { background: white; color: var(--text); border-radius: 999px; min-height: 44px; min-width: 44px; padding-inline: 11px; font-size: .875rem; font-weight: 650; }
+#timerbar .focus-timer-open { display: flex; align-items: center; gap: 6px; padding-inline: 0 5px; color: white; background: transparent; text-align: left; }
+#timerbar .focus-timer-open span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#timerbar .focus-timer-open svg { width: 17px; height: 17px; color: #bccaff; }
 #timerbar:not([hidden]) { animation: timer-in 180ms var(--ease-out); }
 @keyframes timer-in { from { opacity: .75; transform: translateY(7px); } to { opacity: 1; transform: none; } }
 
@@ -317,6 +320,17 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .sheet-head h3 { margin: 0; font-size: 1.25rem; letter-spacing: -.03em; }
 .sheet-head .x { flex: none; width: 44px; height: 44px; border-radius: 15px; background: var(--surface); color: var(--sub); }
 .sheet-head .x svg { width: 17px; height: 17px; }
+.focus-panel { padding-top: 8px; }
+.focus-display { display: grid; justify-items: center; gap: 11px; min-width: 0; padding: 18px 9px; border: 1px solid #dfe8fb; border-radius: 20px; background: linear-gradient(130deg, #edf2ff 18%, #f6f9ff 90%); }
+.focus-status { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 14px; color: var(--accent-ink); background: white; font-size: .8125rem; font-weight: 700; }
+.focus-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #8c9cc4; }
+.focus-panel[data-state="running"] .focus-status::before { background: var(--accent); }
+.focus-panel[data-state="running"] .focus-display { border-color: #ccd9fb; }
+#focusClock { color: #21366f; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: clamp(2.4rem, 12vw, 3.65rem); font-weight: 700; line-height: 1.05; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.focus-total { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 13px 2px 0; color: var(--sub); font-size: .875rem; }
+.focus-total strong { color: var(--accent-ink); text-align: right; font-variant-numeric: tabular-nums; }
+#focusSwitchNote { margin: 8px 2px 0; }
+.focus-panel .sheet-foot { margin-top: 13px; }
 #modal .todo-composer {
   bottom: max(var(--composer-offset, 0px), var(--composer-rest, 0px));
   max-height: min(88vh, calc(var(--composer-height, 100vh) - 12px));
@@ -483,6 +497,11 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .subj .t small { max-width: 51%; text-align: right; font-size: .8125rem; color: var(--accent-ink); }
 .subj .m { font-size: .875rem; color: var(--sub); margin-top: 6px; }
 .calendar-head, .plan-calendar { max-width: 648px; margin-inline: auto; }
+.calendar-head-actions { display: flex; flex: none; align-items: center; gap: 6px; }
+.focus-entry { display: grid; flex: none; place-items: center; width: 46px; height: 46px; border: 1px solid #dfe7fb; border-radius: 15px; color: var(--accent-ink); background: #f8faff; }
+.focus-entry svg { width: 21px; height: 21px; }
+.focus-entry[data-state="running"] { border-color: var(--accent-ink); color: white; background: var(--accent-ink); }
+.focus-entry[data-state="paused"] { background: var(--accent-soft); }
 .plan-transfer { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: start; gap: 9px; max-width: 648px; margin: 0 auto 12px; padding: 12px 13px; border: 1px solid #dce5fa; border-radius: 17px; background: #edf2ff; }
 .plan-transfer > .section-mark { background: white; }
 .plan-transfer-copy { min-width: 0; }
@@ -675,7 +694,14 @@ body.timing #toast { bottom: calc(var(--tab-h) + var(--tab-bottom) + 77px); }
   .subject-tile:hover { background: var(--block-fill, var(--accent-soft)); }
   .menu button:hover { background: var(--accent-soft); }
   .plan-more:hover, .plan-transfer .link:hover { background: rgba(255,255,255,.76); }
+  .focus-entry:not([data-state="running"]):hover { background: var(--accent-soft); }
   .plan-toolbar button:hover, .plan-day:not([aria-pressed="true"]):hover .plan-day-number { background: var(--surface); }
+}
+@media (max-width: 370px) {
+  .calendar-head { gap: 7px; }
+  .calendar-head .tab-title { font-size: 1.55rem; }
+  .calendar-head .new-item { padding-inline: 8px; font-size: .8125rem; }
+  .calendar-head .new-item svg { width: 16px; height: 16px; }
 }
 @media (min-width: 650px) {
   #app { padding-top: calc(env(safe-area-inset-top) + 40px); }

@@ -105,6 +105,8 @@ var icons={
   plus:'<path d="M12 5v14M5 12h14"/>',
   close:'<path d="m6 6 12 12M18 6 6 18"/>',
   clock:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+  stopwatch:'<circle cx="12" cy="13" r="7.5"/><path d="M9.5 3h5m-2.5 2.5V3m5.5 4 1.4-1.4M12 9v4l2.4 1.5"/>',
+  pause:'<path d="M9 6v12m6-12v12"/>',
   play:'<path d="m9 6 9 6-9 6Z"/>',
   more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
   copy:'<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M4 15V6a2 2 0 0 1 2-2h9"/>',
@@ -236,7 +238,7 @@ function onUser(user){
         refreshPush();render();return;
       }
       var ru=d&&d.updatedAt||0, lu=S.updatedAt||0;
-      if(d&&d.json&&ru>lu){adopt(d.json);if($('#modal').hidden)render();}
+      if(d&&d.json&&ru>lu){adopt(d.json);if($('#modal').hidden||$('#focusPanel'))render();}
       else if(ru<lu&&!fb.timer){pushNow();}
     },function(){if(fb.doc===ref){fb.error=true;render();}});
     if(!first)refreshPush();
@@ -502,11 +504,24 @@ function subjProgress(s){
   return res;
 }
 function studySec(filter){var t=0;S.sessions.forEach(function(x){if(filter(x))t+=x.sec;});return t;}
-function timerElapsed(){return S.timer?Math.max(0,(Date.now()-S.timer.start)/1000):0;}
+function isFocusTimer(){return !!(S.timer&&S.timer.kind==='focus');}
+function focusPaused(){return isFocusTimer()&&S.timer.runningSince===null;}
+function todayFocusSec(){var date=today();return studySec(function(x){return x.kind==='focus'&&x.date===date;});}
+function timerElapsed(){
+  var timer=S.timer;
+  if(!timer)return 0;
+  if(!isFocusTimer())return Math.max(0,Date.now()-timer.start)/1000;
+  var running=timer.runningSince===null?0:Math.max(0,Date.now()-(timer.runningSince||timer.start));
+  return ((timer.elapsedMs||0)+running)/1000;
+}
 function stopTimer(){
   if(!S.timer)return;
   var sec=Math.floor(timerElapsed());
-  if(sec>=1)S.sessions.push({id:uid(),subjectId:S.timer.subjectId,date:ymd(new Date(S.timer.start)),sec:sec});
+  if(sec>=1){
+    var session={id:uid(),subjectId:S.timer.subjectId,date:ymd(new Date(S.timer.start)),sec:sec};
+    if(isFocusTimer())session.kind='focus';
+    S.sessions.push(session);
+  }
   S.timer=null;
 }
 function ddayText(date){var n=diffDays(date,today());return n>0?'D-'+n:(n===0?'D-DAY':'D+'+(-n));}
@@ -614,7 +629,10 @@ function viewPlanCalendar(){
     for(var i=0;i<7;i++){days.push(cursor);cursor=addDays(cursor,1);}
     weeks+=calendarWeek(days,entries,month,td);
   }
-  return '<div class="head plan-head calendar-head"><h1 class="tab-title">과목 진도</h1><button class="btn new-item" data-a="manageStudies">'+icon('layers')+'학습 카테고리</button></div>'+
+  var focusState=isFocusTimer()?(focusPaused()?'paused':'running'):'idle';
+  return '<div class="head plan-head calendar-head"><h1 class="tab-title">과목 진도</h1><div class="calendar-head-actions">'+
+    '<button class="btn new-item" data-a="manageStudies">'+icon('layers')+'학습 카테고리</button>'+
+    (ui.planTransfer?'':'<button type="button" class="focus-entry" data-a="openFocus" data-state="'+focusState+'" aria-label="집중 스톱워치" title="집중 스톱워치" aria-haspopup="dialog">'+icon('stopwatch')+'</button>')+'</div></div>'+
     (ui.planTransfer?planTransferPrompt():'')+
     '<section class="plan-calendar" aria-label="학습 계획 달력"'+(ui.planTransfer?' aria-describedby="planTransferHint"':'')+'>'+
       '<div class="plan-toolbar"><div class="plan-prev"><button data-a="planMonthShift" data-n="-1" aria-label="이전 달">'+icon('left')+'</button>'+
@@ -829,7 +847,7 @@ function render(){
       tb.style.setProperty('--active-tab',i);
     }else b.removeAttribute('aria-current');
   });
-  renderTimer();renderDay();
+  renderTimer();renderDay();renderFocusPanel();
 }
 var screenMotion;
 function renderScreen(pointer){
@@ -841,12 +859,24 @@ function renderScreen(pointer){
 }
 function renderTimer(){
   var bar=$('#timerbar');
-  if(!S.timer){bar.hidden=true;document.body.classList.remove('timing');return;}
+  if(!S.timer){bar.hidden=true;bar.textContent='';document.body.classList.remove('timing');return;}
   var s=subj(S.timer.subjectId);
+  var focus=isFocusTimer(),label=focus?(focusPaused()?'집중 일시정지':'집중 측정 중'):esc(s?subjectName(s):'공부')+' 공부 중';
   bar.hidden=false;document.body.classList.add('timing');
-  bar.innerHTML='<span class="tn">'+esc(s?subjectName(s):'공부')+' 공부 중</span><span class="tt" id="tt">'+fmtClock(timerElapsed())+'</span><button data-a="timerStop">종료</button>';
+  bar.innerHTML=(focus?'<button class="tn focus-timer-open" data-a="openFocus" aria-haspopup="dialog" aria-label="집중 스톱워치 열기">'+icon('stopwatch')+'<span>'+label+'</span></button>':'<span class="tn">'+label+'</span>')+
+    '<span class="tt" id="tt">'+fmtClock(timerElapsed())+'</span><button data-a="timerStop">종료</button>';
 }
-setInterval(function(){var t=document.getElementById('tt');if(t&&S.timer)t.textContent=fmtClock(timerElapsed());},1000);
+function updateTimerClocks(){
+  var bar=$('#tt'),focus=$('#focusClock');
+  if(!bar&&!focus)return;
+  var time=fmtClock(timerElapsed());
+  if(bar&&bar.textContent!==time)bar.textContent=time;
+  if(focus){
+    var focusTime=isFocusTimer()?time:'00:00:00';
+    if(focus.textContent!==focusTime)focus.textContent=focusTime;
+  }
+}
+setInterval(updateTimerClocks,1000);
 
 /* ---------- sheets & forms ---------- */
 var sheetDel=null,sheetTrigger=null,phoneCheck=null;
@@ -926,10 +956,12 @@ function coverDay(covered,motion){
   day.classList.toggle('day-covered',covered);
 }
 function clearSheet(m){
+  var wasFocus=!!m.querySelector('#focusPanel');
   clearPhoneCheck();
   m.hidden=true;m.innerHTML='';m.classList.remove('sheet-closing','sheet-over-day');sheetDel=null;
   syncModalAccess();
   var target=sheetTrigger&&document.contains(sheetTrigger)?sheetTrigger:$('#dayTitle');
+  if(!target&&wasFocus)target=$('.focus-entry')||$('#timerbar:not([hidden]) [data-a="openFocus"]')||$('#tabbar [aria-current="page"]');
   if(ui.planTransfer&&!dayDate)focusPlanTransfer();
   else if(target)target.focus({preventScroll:true});
   else if(ui.tab==='subjects'&&!ui.studyManage)focusPlanDay();
@@ -1008,6 +1040,30 @@ function openSheet(title,body,onSubmit,onDelete,quick,afterSave,presentation){
     if(next)quick(result);
     else if(afterSave)afterSave(result);
   });
+}
+function openFocusStopwatch(pointer,trigger){
+  openSheet('집중 스톱워치',
+    '<section id="focusPanel" class="focus-panel"><div class="focus-display">'+
+      '<div id="focusStatus" class="focus-status" role="status"></div><div id="focusClock" role="timer" aria-label="경과 시간">00:00:00</div></div>'+
+      '<div class="focus-total"><span>오늘 기록한 집중 시간</span><strong id="focusTotal"></strong></div>'+
+      '<p id="focusSwitchNote" class="note" hidden>시작하면 진행 중인 과목 타이머를 저장해요.</p>'+
+      '<div class="sheet-foot"><button id="focusToggle" class="btn primary" type="button" data-a="focusToggle">시작</button>'+
+      '<button id="focusFinish" class="btn" type="button" data-a="timerStop" data-focus="true" hidden>종료하고 저장</button></div></section>',
+    null,null,null,null,{pointer:pointer,trigger:trigger});
+  renderFocusPanel();
+}
+function renderFocusPanel(){
+  var panel=$('#focusPanel');if(!panel)return;
+  var active=isFocusTimer(),paused=focusPaused();
+  var status=active?(paused?'일시정지':'측정 중'):'시작 전';
+  var toggle=active?(paused?'계속':'일시정지'):'시작';
+  if($('#focusStatus').textContent!==status)$('#focusStatus').textContent=status;
+  panel.dataset.state=active?(paused?'paused':'running'):'idle';
+  $('#focusToggle').innerHTML=icon(active&&!paused?'pause':'play')+'<span>'+toggle+'</span>';
+  $('#focusFinish').hidden=!active;
+  $('#focusSwitchNote').hidden=!S.timer||active;
+  $('#focusTotal').textContent=fmtClock(todayFocusSec());
+  updateTimerClocks();
 }
 function withdrawalSheet(){
   openSheet('회원 탈퇴',
@@ -1668,13 +1724,31 @@ var A={
   editCategory:function(d){var c=byId(studyCategories(),d.id);if(c)categoryForm(c);},
   addDday:function(){ddayForm();},
   editDday:function(d){var x=byId(S.ddays,d.id);if(x)ddayForm(x);},
+  openFocus:function(d,pointer,trigger){openFocusStopwatch(pointer,trigger);},
+  focusToggle:function(){
+    var now=Date.now();
+    if(!isFocusTimer()){
+      stopTimer();S.timer={kind:'focus',subjectId:null,start:now,runningSince:now,elapsedMs:0};
+    }else if(focusPaused())S.timer.runningSince=now;
+    else{
+      S.timer.elapsedMs=(S.timer.elapsedMs||0)+Math.max(0,now-(S.timer.runningSince||S.timer.start));
+      S.timer.runningSince=null;
+    }
+    save();render();
+  },
   timerStart:function(d){
     if(!subj(d.subject))return;
     if(S.timer&&S.timer.subjectId===d.subject){toast('이미 측정 중입니다');return;}
     stopTimer();S.timer={subjectId:d.subject,start:Date.now()};save();render();
     var s=subj(d.subject);toast((s?s.name:'공부')+' 타이머 시작');
   },
-  timerStop:function(){var sec=timerElapsed();stopTimer();save();render();toast(sec>=1?'공부 시간 '+fmtDur(sec)+' 기록':'타이머를 종료했습니다.');},
+  timerStop:function(d){
+    var focus=isFocusTimer(),focusButton=d.focus==='true';
+    if(!S.timer||focusButton&&!focus)return;
+    var sec=timerElapsed();stopTimer();save();render();
+    if(focusButton)$('#focusToggle').focus({preventScroll:true});
+    toast(sec>=1?(focus?'집중 시간 ':'공부 시간 ')+fmtDur(sec)+' 기록':'타이머를 종료했습니다.');
+  },
   closeSheet:function(d,pointer){closeSheet(pointer);},
   closeDay:function(d,pointer){closeDay(pointer);},
   sheetDelete:function(d,pointer){if(!sheetDel||!confirm('삭제할까요?'))return;sheetDel();closeSheet(pointer);save();render();},
@@ -1795,7 +1869,10 @@ document.addEventListener('change',function(e){
 });
 document.addEventListener('visibilitychange',function(){
   if(document.hidden){if(fb.doc&&fb.timer){pushNow();}}
-  else{followToday();refreshPush();if($('#modal').hidden)render();}
+  else{
+    followToday();refreshPush();
+    if($('#modal').hidden)render();else if($('#focusPanel'))renderFocusPanel();else updateTimerClocks();
+  }
 });
 window.addEventListener('online',function(){if(fb.doc)pushNow();});
 if(window.visualViewport){
@@ -1809,7 +1886,7 @@ function followToday(){
   if(!dayDate&&ui.planDate===lastToday)ui.planDate=day;
   lastToday=day;
 }
-setInterval(function(){if(lastToday!==today()){followToday();if($('#modal').hidden)render();}},60000);
+setInterval(function(){if(lastToday!==today()){followToday();if($('#modal').hidden)render();else renderFocusPanel();}},60000);
 if('serviceWorker' in navigator){
   navigator.serviceWorker.register('sw.js').then(refreshPush).catch(function(){});
   navigator.serviceWorker.addEventListener('message',function(e){
