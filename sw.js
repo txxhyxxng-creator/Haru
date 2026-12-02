@@ -1,6 +1,6 @@
-var CACHE = 'planner-v23';
+var CACHE = 'planner-v24';
 var ASSETS = ['./', './index.html', './style.css', './app.js', './firebase-config.js', './manifest.webmanifest',
-  './push-functions/schedule.js', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/kakao-mark.svg', './icons/google-g.png'];
+  './push-functions/schedule.js', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/kakao-mark.svg', './icons/google-g.png', './fonts/noto-sans-kr-titles.woff2'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ASSETS); }).then(function () { return self.skipWaiting(); }));
 });

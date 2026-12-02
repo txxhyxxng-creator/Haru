@@ -17,6 +17,8 @@ const assets = [
   'icons/kakao-login.svg',
   'icons/kakao-mark.svg',
   'icons/google-g.png',
+  'fonts/noto-sans-kr-titles.woff2',
+  'fonts/OFL.txt',
 ];
 
 for (const asset of assets) {
