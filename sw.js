@@ -1,4 +1,4 @@
-var CACHE = 'planner-v10';
+var CACHE = 'planner-v11';
 var ASSETS = ['./', './index.html', './style.css', './app.js', './firebase-config.js', './manifest.webmanifest',
   './push-functions/schedule.js', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', function (e) {

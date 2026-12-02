@@ -5,6 +5,15 @@ var WD=['일','월','화','수','목','금','토'];
 var UNITS={lecture:{label:'인강 강의',mode:'range'},page:{label:'교재 페이지',mode:'range'},chapter:{label:'단원·챕터',mode:'text'},problem:{label:'문제 수',mode:'count'},round:{label:'회독 수',mode:'count'}};
 var UNIT_SUFFIX={lecture:'강',page:'p',chapter:'단원',problem:'문제',round:'회독'};
 var COLORS=['#4F6EF7','#22B07D','#F2994A','#E5484D','#9B6EF3','#14A8C4','#E6B800','#6B7280'];
+var BLOCK_COLORS={
+  blue:{name:'파랑',swatch:'#4F6EF7',fill:'#EAF0FF'},
+  sky:{name:'하늘',swatch:'#2695C9',fill:'#E5F5FF'},
+  mint:{name:'민트',swatch:'#238C62',fill:'#E4F7EE'},
+  violet:{name:'보라',swatch:'#8659D5',fill:'#F0E9FF'},
+  pink:{name:'분홍',swatch:'#C75583',fill:'#FCEAF3'},
+  peach:{name:'주황',swatch:'#CB6B31',fill:'#FFF0E4'},
+  yellow:{name:'노랑',swatch:'#A38126',fill:'#FFF6D8'}
+};
 
 function defaultState(){return {v:1,updatedAt:0,
   categories:[{id:'c1',name:'공부',color:'#4F6EF7'},{id:'c2',name:'생활',color:'#22B07D'},{id:'c3',name:'운동',color:'#F2994A'}],
@@ -46,6 +55,17 @@ function categoryScope(c){
 function categoriesFor(scope){return S.categories.filter(function(c){return categoryScope(c)===scope;});}
 function categoryColor(c){return c&&/^#[0-9a-f]{6}$/i.test(c.color)?c.color:COLORS[0];}
 function subjectName(s){return cat(s.categoryId).name+' · '+s.name;}
+function blockColor(key){
+  return Object.prototype.hasOwnProperty.call(BLOCK_COLORS,key)?BLOCK_COLORS[key]:null;
+}
+function blockAttrs(className,key){
+  var color=blockColor(key);
+  if(!color)return 'class="'+className+'"';
+  return 'class="'+className+' tinted" style="--block-fill:'+color.fill+'"';
+}
+function setBlockColor(entry,key){
+  if(blockColor(key))entry.color=key;else delete entry.color;
+}
 var icons={
   today:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4m-14 3h18m-13 5 2 2 5-5"/>',
   subjects:'<path d="M4 20V6a2 2 0 0 1 2-2h13v17H7a3 3 0 0 1 0-6h12M8 8h7m-7 3h5"/>',
@@ -319,22 +339,24 @@ function ddayText(date){var n=diffDays(date,today());return n>0?'D-'+n:(n===0?'D
 /* ---------- views ---------- */
 function rowHtml(x,opt){
   opt=opt||{};
-  var c=cat(x.cat),title,meta=[];
+  var c=cat(x.cat),title,color,meta=[];
   if(x.kind==='plan'){
     var s=subj(x.ref.subjectId);
+    color=s.color;
     title=opt.showDate?planLabel(x.ref):s.name+' · '+planLabel(x.ref);
     meta.push(opt.showDate?shortDate(x.ref.date):c.name);
     if(x.ref.memo)meta.push(x.ref.memo);
     if(opt.showDate&&!x.done&&x.ref.date<today())meta.push('지난 계획');
   }else{
     title=x.ref.title;
+    if(x.kind==='todo')color=x.ref.color;
     meta.push(c.name);
     if(x.kind==='routine'){
       var st=streak(x.ref);meta.push(repeatLabel(x.ref));
       if(st>0)meta.push(st+'회 연속');
     }
   }
-  return '<div class="row'+(x.done?' done':'')+'">'+
+  return '<div '+blockAttrs('row'+(x.done?' done':''),color)+'>'+
     '<button class="chk" data-a="toggle" data-kind="'+x.kind+'" data-id="'+esc(x.ref.id)+'" aria-label="'+esc(title)+' 완료" aria-pressed="'+x.done+'"></button>'+
     '<button class="row-body" data-a="edit" data-kind="'+x.kind+'" data-id="'+esc(x.ref.id)+'">'+
       '<span class="row-title">'+esc(title)+'</span>'+
@@ -389,7 +411,7 @@ function viewSubjects(){
     list.forEach(function(s){
     var p=subjProgress(s),sec=studySec(function(x){return x.subjectId===s.id;});
     var pct=Math.round(p.r*100)+'%';
-    h+='<button class="subj" data-a="openSubject" data-id="'+esc(s.id)+'"><span class="t"><span>'+esc(s.name)+'</span>'+
+    h+='<button '+blockAttrs('subj',s.color)+' data-a="openSubject" data-id="'+esc(s.id)+'"><span class="t"><span>'+esc(s.name)+'</span>'+
       (p.r===null?'':'<small>'+p.label+' '+pct+'</small>')+'</span>'+
       (p.r===null?'':'<div class="bar"><i style="width:'+pct+'"></i></div>')+
       '<div class="m">'+p.text+(p.late?' · 지난 미완료 '+p.late+'개':'')+(sec?' · 누적 '+fmtDur(sec):'')+'</div></button>';
@@ -545,6 +567,16 @@ function catSelect(sel,scope){
   var list=S.categories.filter(function(c){return c.id===sel||categoryScope(c)===scope;});
   return '<label class="fld"><span>카테고리</span><select name="categoryId">'+list.map(function(c){return '<option value="'+esc(c.id)+'"'+(c.id===sel?' selected':'')+'>'+esc(c.name)+'</option>';}).join('')+'</select></label>';
 }
+function blockColorField(selected){
+  if(!blockColor(selected))selected='';
+  return '<fieldset class="color-field"><legend>블록 색상</legend><div class="color-grid">'+
+    [''].concat(Object.keys(BLOCK_COLORS)).map(function(key){
+      var color=blockColor(key);
+      return '<label class="color-option"><input type="radio" name="blockColor" value="'+key+'"'+(selected===key?' checked':'')+'>'+
+        '<span class="color-tile"><i class="color-swatch" aria-hidden="true" style="--swatch:'+(color?color.swatch:'#FFFFFF')+'"></i>'+
+        (color?color.name:'기본')+'</span></label>';
+    }).join('')+'</div></fieldset>';
+}
 function defCat(scope){
   var list=categoriesFor(scope),selected=byId(list,ui.cat);
   return selected?selected.id:(list.length?list[0].id:'');
@@ -560,7 +592,8 @@ function itemForm(type,item){
         '<label class="fld"><span>시작일</span><input type="date" name="startDate" value="'+esc(it.startDate)+'"></label>'
        :'<label class="fld"><span>날짜</span><input type="date" name="date" value="'+esc(it.date)+'"></label>')+
     '<label class="fld"><span>알림 시간 (선택)</span><input type="time" name="remindAt" value="'+esc(it.remindAt||'')+'"></label>'+
-    (push.enabled?'':'<div class="note">알림을 받으려면 설정에서 이 기기의 푸시 알림을 켜세요.</div>');
+    (push.enabled?'':'<div class="note">알림을 받으려면 설정에서 이 기기의 푸시 알림을 켜세요.</div>')+
+    (isR?'':blockColorField(it.color));
   openSheet((isR?'루틴·습관':'할 일')+(item?' 수정':' 추가'),body,function(fd){
     var title=fd.get('title').trim(),repeat=fd.get('repeat'),selected=fd.getAll('days').map(Number);
     var startDate=fd.get('startDate'),date=fd.get('date'),gap=Number(fd.get('interval'));
@@ -577,7 +610,10 @@ function itemForm(type,item){
       o.startDate=startDate;o.days=selected;
       if(repeat==='interval'){o.repeat='interval';o.interval=gap;}
       else{delete o.repeat;delete o.interval;}
-    }else o.date=date;
+    }else{
+      o.date=date;
+      setBlockColor(o,fd.get('blockColor'));
+    }
     if(fd.get('remindAt'))o.remindAt=fd.get('remindAt');else delete o.remindAt;
     if(!item)S.items.push(o);
   },item?function(){S.items=S.items.filter(function(x){return x.id!==item.id;});Object.keys(S.done).forEach(function(d){delete S.done[d][item.id];});}:null);
@@ -626,7 +662,8 @@ function subjectForm(s,categoryId){
   var body='<label class="fld"><span>과목명</span><input name="name" maxlength="40" value="'+esc(o.name)+'" placeholder="예: 민법, 회계원리"></label>'+catSelect(o.categoryId,'study')+
     '<label class="fld"><span>기본 진도 단위</span>'+unitSelect(o.unit)+'</label>'+
     '<label class="fld"><span>전체 분량 (선택)</span><input type="number" inputmode="numeric" name="total" min="0" value="'+(o.total||'')+'" placeholder="예: 총 60강이면 60" aria-describedby="subjectTotalHint"></label>'+
-    '<div class="note" id="subjectTotalHint">전체 강의 수나 분량을 모르면 비워 두세요. 과목 수정에서 나중에 입력할 수 있습니다.</div>';
+    '<div class="note" id="subjectTotalHint">전체 강의 수나 분량을 모르면 비워 두세요. 과목 수정에서 나중에 입력할 수 있습니다.</div>'+
+    blockColorField(o.color);
   openSheet('과목'+(s?' 수정':' 추가'),body,function(fd){
     var name=fd.get('name').trim(),id=fd.get('categoryId'),total=Number(fd.get('total'));
     if(!name)return formError('과목명을 입력해 주세요.');
@@ -635,6 +672,7 @@ function subjectForm(s,categoryId){
     if(S.subjects.some(function(x){return (!s||x.id!==s.id)&&x.categoryId===id&&x.name===name;}))return formError('이 카테고리에 같은 과목명이 있습니다.');
     var x=s?subj(s.id):{id:uid()};if(!x)return formError('이 과목을 찾을 수 없습니다.');
     x.name=name;x.categoryId=id;x.unit=fd.get('unit');x.total=total;
+    setBlockColor(x,fd.get('blockColor'));
     if(!s){S.subjects.push(x);ui.tab='subjects';ui.subjectId=x.id;}
   },s?function(){
     S.subjects=S.subjects.filter(function(x){return x.id!==s.id;});
