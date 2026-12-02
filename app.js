@@ -14,6 +14,14 @@ var BLOCK_COLORS={
   peach:{name:'주황',swatch:'#CB6B31',fill:'#FFF0E4'},
   yellow:{name:'노랑',swatch:'#A38126',fill:'#FFF6D8'}
 };
+var SUBJECT_PALETTE=[
+  '#000000','#595959','#797979','#9D9D9D','#BFBFBF','#EDEDED','#FFFFFF',
+  '#FFCDBE','#FFF0C7','#E2EFD4','#B5E1DD','#B7E9FA','#CDD1EB','#E0C1E6',
+  '#FF8E71','#FFD053','#ADD181','#80CAC4','#54CCF2','#A2A9D6','#B76DBD',
+  '#FF5031','#FFA321','#81B34C','#29A198','#16A8E6','#626EC2','#9639A9',
+  '#D24722','#FF7427','#548B35','#12867D','#1187C4','#37489E','#63248D',
+  '#A9351D','#C45319','#3F6925','#126961','#0C6D9E','#2C397F','#501B71'
+];
 
 function defaultState(){return {v:1,updatedAt:0,
   categories:[{id:'c1',name:'공부',color:'#4F6EF7'},{id:'c2',name:'생활',color:'#22B07D'},{id:'c3',name:'운동',color:'#F2994A'}],
@@ -57,8 +65,25 @@ function categoryScope(c){
 function categoriesFor(scope){return S.categories.filter(function(c){return categoryScope(c)===scope;});}
 function categoryColor(c){return c&&/^#[0-9a-f]{6}$/i.test(c.color)?c.color:COLORS[0];}
 function subjectName(s){return cat(s.categoryId).name+' · '+s.name;}
-function blockColor(key){
+function presetBlockColor(key){
   return Object.prototype.hasOwnProperty.call(BLOCK_COLORS,key)?BLOCK_COLORS[key]:null;
+}
+function normalizeHexColor(value){
+  if(typeof value!=='string')return '';
+  var hex=value.trim().replace(/^#/,'').toUpperCase();
+  if(/^[0-9A-F]{3}$/.test(hex))hex=hex.replace(/(.)/g,'$1$1');
+  return /^[0-9A-F]{6}$/.test(hex)?'#'+hex:'';
+}
+function hexChannels(hex){
+  return [1,3,5].map(function(i){return parseInt(hex.slice(i,i+2),16);});
+}
+function blockColor(key){
+  var preset=presetBlockColor(key);
+  if(preset)return preset;
+  var hex=normalizeHexColor(key);
+  if(!hex)return null;
+  var tint=hexChannels(hex).map(function(n){return Math.round(255*.86+n*.14);});
+  return {swatch:hex,fill:'rgb('+tint.join(',')+')'};
 }
 function blockAttrs(className,key){
   var color=blockColor(key);
@@ -66,7 +91,8 @@ function blockAttrs(className,key){
   return 'class="'+className+' tinted" style="--block-fill:'+color.fill+'"';
 }
 function setBlockColor(entry,key){
-  if(blockColor(key))entry.color=key;else delete entry.color;
+  var hex=normalizeHexColor(key);
+  if(hex||presetBlockColor(key))entry.color=hex||key;else delete entry.color;
 }
 var icons={
   today:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4m-14 3h18m-13 5 2 2 5-5"/>',
@@ -725,14 +751,152 @@ function catSelect(sel,scope){
   return '<label class="fld"><span>카테고리</span><select name="categoryId">'+list.map(function(c){return '<option value="'+esc(c.id)+'"'+(c.id===sel?' selected':'')+'>'+esc(c.name)+'</option>';}).join('')+'</select></label>';
 }
 function blockColorField(selected){
-  if(!blockColor(selected))selected='';
+  if(!presetBlockColor(selected))selected='';
   return '<fieldset class="color-field"><legend>블록 색상</legend><div class="color-grid">'+
     [''].concat(Object.keys(BLOCK_COLORS)).map(function(key){
-      var color=blockColor(key);
+      var color=presetBlockColor(key);
       return '<label class="color-option"><input type="radio" name="blockColor" value="'+key+'"'+(selected===key?' checked':'')+'>'+
         '<span class="color-tile"><i class="color-swatch" aria-hidden="true" style="--swatch:'+(color?color.swatch:'#FFFFFF')+'"></i>'+
         (color?color.name:'기본')+'</span></label>';
     }).join('')+'</div></fieldset>';
+}
+function paletteSwatch(group,key,hex,selected){
+  var label=hex||'기본';
+  return '<label class="palette-swatch" title="'+label+'"><input type="radio" name="'+group+'" value="'+esc(key)+'" aria-label="'+label+'"'+(selected?' checked':'')+'>'+
+    '<span class="palette-chip" aria-hidden="true"'+(hex?' style="--swatch:'+hex+'"':'')+'>'+(hex?'':'기본')+'</span></label>';
+}
+function subjectColorField(key){
+  var color=blockColor(key);
+  return '<fieldset class="color-field subject-palette"><legend>블록 색상</legend>'+
+    '<input type="hidden" name="blockColor" value="'+(color?esc(key):'')+'">'+
+    '<p class="palette-caption" id="usedColorsTitle">사용 중인 색상</p>'+
+    '<div class="palette-used" role="group" aria-labelledby="usedColorsTitle">'+
+    '<button type="button" class="palette-add" aria-label="사용자 지정 색상" aria-expanded="false" aria-controls="customColorEditor"><span>'+icon('plus')+'</span></button>'+
+    '<div class="palette-used-options"></div></div>'+
+    '<div class="custom-color" id="customColorEditor" role="group" aria-labelledby="customColorTitle" hidden>'+
+    '<p class="palette-caption" id="customColorTitle">사용자 지정 색상</p>'+
+    '<div class="color-spectrum" role="group" tabindex="0" aria-label="채도와 밝기" aria-describedby="spectrumKeys"><span aria-hidden="true"></span></div>'+
+    '<span class="palette-sr" id="spectrumKeys">방향키로 색을 조절할 수 있어요. 좌우는 채도, 상하는 밝기를 바꿉니다.</span>'+
+    '<label class="palette-hue"><span>색조</span><input type="range" min="0" max="359" value="0"></label>'+
+    '<div class="palette-code"><label class="fld"><span>HEX 색상 코드</span><input type="text" name="customColorCode" maxlength="7" placeholder="#4F6EF7" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="customColorError"></label>'+
+    '<span class="custom-sample" aria-hidden="true"></span><button type="button" class="btn" data-apply-color>적용</button></div>'+
+    '<p class="form-error" id="customColorError" role="alert" hidden>HEX 색상 코드를 3자리 또는 6자리로 입력해 주세요.</p></div>'+
+    '<p class="palette-caption" id="basicColorsTitle">기본 팔레트</p>'+
+    '<div class="palette-basic" role="group" aria-labelledby="basicColorsTitle">'+
+    SUBJECT_PALETTE.map(function(hex){return paletteSwatch('basicSubjectColor',hex,hex,color&&color.swatch===hex);}).join('')+'</div></fieldset>';
+}
+function colorCoordinates(hex){
+  var rgb=hexChannels(hex).map(function(c){return c/255;});
+  var r=rgb[0],g=rgb[1],b=rgb[2],value=Math.max(r,g,b),delta=value-Math.min(r,g,b);
+  var hue=0;
+  if(delta)hue=(value===r?(g-b)/delta:value===g?2+(b-r)/delta:4+(r-g)/delta)*60;
+  return {h:(hue+360)%360,s:value?delta/value:0,v:value};
+}
+function spectrumHex(color){
+  var hue=color.h/60,chroma=color.v*color.s,other=chroma*(1-Math.abs(hue%2-1)),offset=color.v-chroma;
+  var rgb=[[chroma,other,0],[other,chroma,0],[0,chroma,other],[0,other,chroma],[other,0,chroma],[chroma,0,other]][Math.floor(hue)];
+  return '#'+rgb.map(function(n){return ('0'+Math.round((n+offset)*255).toString(16)).slice(-2);}).join('').toUpperCase();
+}
+function bindSubjectPalette(form){
+  var field=form.querySelector('.subject-palette'),selected=form.elements.blockColor;
+  var used=field.querySelector('.palette-used-options'),plus=field.querySelector('.palette-add');
+  var editor=field.querySelector('.custom-color'),code=form.elements.customColorCode;
+  var spectrum=editor.querySelector('.color-spectrum'),hue=editor.querySelector('input[type=range]');
+  var error=editor.querySelector('.form-error'),sample=editor.querySelector('.custom-sample');
+  var assigned=S.subjects.map(function(s){return s.color;}),color,edited=false;
+  form.classList.add('subject-sheet');
+  function renderUsed(){
+    var seen={},swatches=paletteSwatch('usedSubjectColor','','',!selected.value);
+    [selected.value].concat(assigned).forEach(function(key){
+      var choice=blockColor(key);
+      if(!choice||seen[choice.swatch])return;
+      seen[choice.swatch]=true;
+      swatches+=paletteSwatch('usedSubjectColor',key,choice.swatch,selected.value===key);
+    });
+    used.innerHTML=swatches;
+  }
+  function showEditor(show){
+    editor.hidden=!show;plus.setAttribute('aria-expanded',String(show));
+  }
+  function select(key){
+    selected.value=key;
+    renderUsed();
+    var choice=blockColor(key);
+    Array.prototype.forEach.call(field.querySelectorAll('[name=basicSubjectColor]'),function(input){
+      input.checked=!!choice&&input.value===choice.swatch;
+    });
+    showEditor(false);
+  }
+  function draw(hex){
+    spectrum.style.setProperty('--hue',color.h);
+    spectrum.style.setProperty('--saturation',color.s*100+'%');
+    spectrum.style.setProperty('--brightness',(1-color.v)*100+'%');
+    hue.value=Math.min(359,Math.round(color.h));
+    sample.style.setProperty('--swatch',hex);
+  }
+  function clearError(){
+    error.hidden=true;code.removeAttribute('aria-invalid');
+  }
+  function updateSpectrum(){
+    var hex=spectrumHex(color);
+    edited=true;code.value=hex;clearError();draw(hex);
+  }
+  function readCode(){
+    var hex=normalizeHexColor(code.value);
+    if(hex)return hex;
+    code.setAttribute('aria-invalid','true');error.hidden=false;code.focus();
+    return null;
+  }
+  function applyColor(){
+    var hex=readCode();
+    if(hex){select(hex);plus.focus();}
+  }
+  function pickPoint(e){
+    var box=spectrum.getBoundingClientRect();
+    color.s=Math.max(0,Math.min(1,(e.clientX-box.left)/box.width));
+    color.v=Math.max(0,Math.min(1,1-(e.clientY-box.top)/box.height));
+    updateSpectrum();
+  }
+  renderUsed();
+  field.addEventListener('change',function(e){
+    var input=e.target;
+    if(input.name!=='basicSubjectColor'&&input.name!=='usedSubjectColor')return;
+    select(input.value);
+    if(input.name==='usedSubjectColor')used.querySelector(':checked').focus();
+  });
+  field.addEventListener('keydown',function(e){
+    if(e.key==='Escape'&&!editor.hidden){e.stopPropagation();showEditor(false);plus.focus();}
+  });
+  plus.addEventListener('click',function(){
+    if(!editor.hidden){showEditor(false);return;}
+    var choice=blockColor(selected.value),hex=choice?choice.swatch:BLOCK_COLORS.blue.swatch;
+    color=colorCoordinates(hex);
+    edited=false;code.value=hex;clearError();draw(hex);showEditor(true);
+    spectrum.focus({preventScroll:true});editor.scrollIntoView({block:'nearest'});
+  });
+  editor.querySelector('[data-apply-color]').addEventListener('click',applyColor);
+  code.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();applyColor();}});
+  code.addEventListener('input',function(){
+    var hex=normalizeHexColor(code.value);
+    edited=true;clearError();
+    if(hex){color=colorCoordinates(hex);draw(hex);}
+  });
+  hue.addEventListener('input',function(){color.h=Number(hue.value);updateSpectrum();});
+  spectrum.addEventListener('pointerdown',function(e){
+    if(e.button!==0)return;
+    spectrum.setPointerCapture(e.pointerId);pickPoint(e);
+  });
+  spectrum.addEventListener('pointermove',function(e){if(spectrum.hasPointerCapture(e.pointerId))pickPoint(e);});
+  spectrum.addEventListener('keydown',function(e){
+    var step=e.shiftKey ? .1 : .02;
+    if(e.key==='ArrowLeft')color.s=Math.max(0,color.s-step);
+    else if(e.key==='ArrowRight')color.s=Math.min(1,color.s+step);
+    else if(e.key==='ArrowUp')color.v=Math.min(1,color.v+step);
+    else if(e.key==='ArrowDown')color.v=Math.max(0,color.v-step);
+    else return;
+    e.preventDefault();updateSpectrum();
+  });
+  return function(){return editor.hidden||!edited?selected.value:readCode();};
 }
 function defCat(scope){
   var list=categoriesFor(scope);
@@ -819,20 +983,23 @@ function planForm(plan,subjectId,nextDate,nextUnit){
 }
 function subjectForm(s,categoryId){
   var o=s||{name:'',categoryId:categoryId||defCat('study'),unit:'lecture',total:''};
+  var readColor;
   var body='<label class="fld"><span>과목명</span><input name="name" maxlength="40" value="'+esc(o.name)+'" placeholder="예: 민법, 회계원리"></label>'+catSelect(o.categoryId,'study')+
     '<label class="fld"><span>기본 진도 단위</span>'+unitSelect(o.unit)+'</label>'+
     '<label class="fld"><span>전체 분량 (선택)</span><input type="number" inputmode="numeric" name="total" min="0" value="'+(o.total||'')+'" placeholder="예: 총 60강이면 60" aria-describedby="subjectTotalHint"></label>'+
     '<div class="note" id="subjectTotalHint">전체 강의 수나 분량을 모르면 비워 두세요. 과목 수정에서 나중에 입력할 수 있습니다.</div>'+
-    blockColorField(o.color);
+    subjectColorField(o.color);
   openSheet('과목'+(s?' 수정':' 추가'),body,function(fd){
     var name=fd.get('name').trim(),id=fd.get('categoryId'),total=Number(fd.get('total'));
     if(!name)return formError('과목명을 입력해 주세요.');
     if(!byId(S.categories,id))return formError('먼저 학습 카테고리를 추가해 주세요.');
     if(total<0||total%1)return formError('전체 분량을 0 이상의 정수로 입력해 주세요.');
     if(S.subjects.some(function(x){return (!s||x.id!==s.id)&&x.categoryId===id&&x.name===name;}))return formError('이 카테고리에 같은 과목명이 있습니다.');
+    var color=readColor();
+    if(color===null)return false;
     var x=s?subj(s.id):{id:uid()};if(!x)return formError('이 과목을 찾을 수 없습니다.');
     x.name=name;x.categoryId=id;x.unit=fd.get('unit');x.total=total;
-    setBlockColor(x,fd.get('blockColor'));
+    setBlockColor(x,color);
     if(!s){S.subjects.push(x);ui.tab='subjects';ui.subjectId=x.id;}
   },s?function(){
     S.subjects=S.subjects.filter(function(x){return x.id!==s.id;});
@@ -841,6 +1008,7 @@ function subjectForm(s,categoryId){
     if(S.timer&&S.timer.subjectId===s.id)S.timer=null;
     ui.subjectId=null;
   }:null);
+  readColor=bindSubjectPalette($('#modal form'));
 }
 function categoryForm(c,scope){
   scope=c?categoryScope(c):scope;
@@ -961,7 +1129,7 @@ document.addEventListener('keydown',function(e){
   if($('#modal').hidden)return;
   if(e.key==='Escape'){closeSheet();return;}
   if(e.key!=='Tab')return;
-  var controls=Array.prototype.filter.call($('#modal').querySelectorAll('button,input,select'),function(el){return !el.disabled&&el.getClientRects().length;});
+  var controls=Array.prototype.filter.call($('#modal').querySelectorAll('button,input,select,[tabindex="0"]'),function(el){return !el.disabled&&el.getClientRects().length;});
   var first=controls[0],last=controls[controls.length-1];
   if(e.shiftKey&&(document.activeElement===first||document.activeElement===$('#sheetTitle'))){e.preventDefault();last.focus();}
   else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
