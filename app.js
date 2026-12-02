@@ -235,7 +235,7 @@ function disablePush(){
   }).then(function(){push.enabled=false;});
 }
 function pushSettings(){
-  if(!pushSupported())return '<div class="note">아이폰에서는 사파리에서 홈 화면에 추가한 앱을 열어 알림을 켜세요.</div>';
+  if(!pushSupported())return '<div class="note">푸시 알림을 지원하는 환경에서 설정할 수 있습니다.</div>';
   if(!pushKey())return '<div class="note">푸시 발송 서버를 설정하면 이 기기에서 알림을 켤 수 있습니다.</div>';
   if(!fb.user)return '<div class="note">Google 계정으로 로그인하면 이 기기에서 알림을 켤 수 있습니다.</div>';
   return '<button class="hrow" data-a="'+(push.enabled?'disablePush':'enablePush')+'"'+(push.busy?' disabled':'')+'><span>'+(push.enabled?'이 기기에서 알림 끄기':'이 기기에서 알림 켜기')+'</span><span class="r">'+(push.busy?'변경 중…':push.enabled?'켜짐':'꺼짐')+'</span></button>';
@@ -453,8 +453,7 @@ function viewSettings(){
     panel('계정',acc)+
     panel('생활 카테고리',cats,'<button data-a="addCategory" data-scope="life" aria-label="생활 카테고리 추가">'+icon('plus')+'추가</button>')+
     panel('푸시 알림',pushSettings())+
-    panel('D-day',dds||'<div class="empty">시험일을 등록하면 오늘 화면에 표시됩니다.</div>','<button data-a="addDday" aria-label="D-day 추가">'+icon('plus')+'추가</button>')+
-    panel('홈 화면에 추가','<div class="note">사파리에서 이 페이지를 연 뒤 공유 버튼 → "홈 화면에 추가"를 누르면 앱처럼 전체 화면으로 실행됩니다.</div>');
+    panel('D-day',dds||'<div class="empty">시험일을 등록하면 오늘 화면에 표시됩니다.</div>','<button data-a="addDday" aria-label="D-day 추가">'+icon('plus')+'추가</button>');
 }
 function viewLogin(){
   return '<div class="login"><img class="logo" src="icons/icon-192.png" alt=""><h1>하루 (Haru)</h1><p>Google 계정으로 로그인하면 계획과 기록을 동기화할 수 있습니다.</p><button class="btn primary block" data-a="login">Google 계정으로 로그인</button><button class="btn block" data-a="localMode">이 기기에서 시작</button></div>';
