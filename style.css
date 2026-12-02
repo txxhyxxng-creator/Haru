@@ -35,16 +35,6 @@ body[data-today-scope] {
   min-height: 100vh;
   background: radial-gradient(ellipse 95% 430px at 85% 0%, var(--today-glow), transparent), var(--today-canvas);
 }
-body[data-today-scope="life"] {
-  --today-ink: #175d51;
-  --today-ring: #2a806d;
-  --today-track: #bdded3;
-  --today-soft: #e4f3ed;
-  --today-line: #dcebe3;
-  --today-glow: #e5f5ec;
-  --today-canvas: #f8fbf9;
-  --today-gradient: #eaf2de;
-}
 body.sheet-open { overflow: hidden; }
 button, input, select { font: inherit; color: inherit; }
 button { background: transparent; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
@@ -95,11 +85,9 @@ h2 button svg, .link svg { width: 16px; height: 16px; }
 .chip.dday { background: #fff1e4; border-color: #f5dfcd; color: #83431f; font-weight: 650; }
 .day-summary { display: grid; gap: 9px; min-width: 0; }
 .scope-control { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; padding: 4px; border: 1px solid var(--today-line); border-radius: 17px; background: rgba(255,255,255,.78); }
-.scope-option { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 4px 8px; border: 1px solid transparent; border-radius: 12px; color: var(--scope-ink); font-size: .9rem; }
-.scope-option[data-id="study"] { --scope-ink: #2f478f; --scope-fill: #e9efff; --scope-edge: #dee5fa; }
-.scope-option[data-id="life"] { --scope-ink: #175d51; --scope-fill: #e2f3eb; --scope-edge: #d5ebdf; }
-.scope-option[aria-pressed="true"] { background: var(--scope-fill); border-color: var(--scope-edge); font-weight: 750; }
-.scope-option:focus-visible { outline-color: var(--scope-ink); outline-offset: 1px; }
+.scope-option { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 4px 8px; border: 1px solid transparent; border-radius: 12px; color: var(--today-ink); font-size: .9rem; }
+.scope-option[aria-pressed="true"] { background: var(--today-soft); border-color: var(--today-line); font-weight: 750; }
+.scope-option:focus-visible { outline-color: var(--today-ink); outline-offset: 1px; }
 .scope-option svg { width: 17px; height: 17px; }
 .card { background: white; border: 1px solid var(--line); border-radius: var(--panel-radius); box-shadow: var(--panel-shadow); padding: 18px; margin: 12px 0; }
 .card .big { font-size: 1.9rem; line-height: 1.2; font-variant-numeric: tabular-nums; font-weight: 720; letter-spacing: -.04em; margin-top: 2px; }
@@ -151,7 +139,6 @@ h2 button svg, .link svg { width: 16px; height: 16px; }
   background: linear-gradient(180deg, var(--list-row), white 94px);
   box-shadow: none;
 }
-.checklist[data-list="task"] { --list-row: #f3f9f6; }
 .checklist[data-list="repeat"] { --list-ink: #684489; --list-mark: #f0e8f8; --list-border: #eee5f3; --list-row: #faf6fc; }
 .checklist h2 { justify-content: start; min-height: 44px; margin: 0; }
 .checklist h2 button { margin-left: auto; color: var(--list-ink); background: var(--list-mark); }
@@ -423,7 +410,7 @@ body.timing #toast { bottom: calc(var(--tab-h) + var(--tab-bottom) + 77px); }
 :is(.btn, .play, .chip, .scope-option, h2 button, .link.tint, #tabbar button, .x):active:not(:disabled):not(:focus-visible) { transform: scale(.97); }
 @media (hover: hover) and (pointer: fine) {
   .week .day:not(.sel):hover, .week .nav:hover, #tabbar button:not([aria-current]):hover { background: var(--surface); }
-  .scope-option[aria-pressed="false"]:hover { background: var(--scope-fill); }
+  .scope-option[aria-pressed="false"]:hover { background: var(--today-soft); }
   .subj:hover { background: var(--block-fill, var(--accent-soft)); }
   .menu button:hover { background: var(--accent-soft); }
 }
