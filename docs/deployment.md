@@ -6,7 +6,7 @@
 
 ## GitHub와 Vercel 배포
 
-현재 배포 주소는 [하루 (Haru)](https://planner-opal-iota.vercel.app/)다.
+현재 배포 주소는 [하루 (Haru)](https://haruplanner.vercel.app/)다.
 
 1. 하루 (Haru) 소스는 GitHub 리포지토리의 `main` 브랜치에 푸시한다. `dist/` 배포 결과물과 로컬 환경 설정은 Git에서 제외한다. [GitHub 리포지토리](https://github.com/txxhyxxng-creator/Haru)
 2. Vercel에서 기존 프로젝트를 열고 **Settings → Git**에서 GitHub 리포지토리를 연결한다. 프로덕션 브랜치를 `main`으로 설정한다. `vercel.json`이 의존성 설치를 건너뛰고 정적 파일을 `dist/vercel`에 복사한다. [Vercel GitHub 연동 문서](https://vercel.com/docs/git/vercel-for-github)
@@ -18,7 +18,7 @@
 
 1. Firebase 콘솔에서 웹 앱을 등록하고 `firebase-config.js`에 웹 앱 설정을 복사한다. Authentication에서 Google 로그인을 켜고 Firestore 데이터베이스를 만든다.
 2. 프로젝트 폴더에서 `firebase deploy --only firestore:rules --project PROJECT_ID`를 실행한다. 규칙은 본인 계정의 데이터에만 접근을 허용한다. 현재 Firebase 프로젝트에 다른 앱의 규칙도 있다면 기존 규칙에 플래너 경로를 병합한 뒤 배포한다.
-3. Firebase Authentication의 승인된 도메인에 `planner-opal-iota.vercel.app`을 추가한다. 사파리 홈 화면에서 리디렉션 로그인을 쓰려면 이 호스트를 `authDomain`으로 설정하고, Google OAuth 클라이언트의 승인된 리디렉션 URI에 `https://planner-opal-iota.vercel.app/__/auth/handler`를 추가한다. 리포지토리 루트의 `vercel.json`에 아래 `rewrites` 속성을 추가하고 `PROJECT_ID`를 바꾼 뒤 `main`에 푸시한다. [Firebase 리디렉션 로그인 가이드](https://firebase.google.com/docs/auth/web/redirect-best-practices) · [Vercel 프록시 문서](https://vercel.com/docs/routing/rewrites)
+3. Firebase Authentication의 승인된 도메인에 `haruplanner.vercel.app`을 추가한다. 사파리 홈 화면에서 리디렉션 로그인을 쓰려면 이 호스트를 `authDomain`으로 설정하고, Google OAuth 클라이언트의 승인된 리디렉션 URI에 `https://haruplanner.vercel.app/__/auth/handler`를 추가한다. 리포지토리 루트의 `vercel.json`에 아래 `rewrites` 속성을 추가하고 `PROJECT_ID`를 바꾼 뒤 `main`에 푸시한다. [Firebase 리디렉션 로그인 가이드](https://firebase.google.com/docs/auth/web/redirect-best-practices) · [Vercel 프록시 문서](https://vercel.com/docs/routing/rewrites)
 
    ```json
    {
