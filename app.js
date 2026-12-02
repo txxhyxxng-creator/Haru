@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-var LS_KEY='planner_state_v1', OWNER_KEY='planner_owner_v1';
+var LS_KEY='planner_state_v1', OWNER_KEY='planner_owner_v1', WITHDRAWAL_KEY='planner_withdrawal_v1';
 var WD=['일','월','화','수','목','금','토'];
 var UNITS={lecture:{label:'인강 강의',mode:'range'},page:{label:'교재 페이지',mode:'range'},chapter:{label:'단원·챕터',mode:'text'},problem:{label:'문제 수',mode:'count'},round:{label:'회독 수',mode:'count'}};
 var UNIT_SUFFIX={lecture:'강',page:'p',chapter:'단원',problem:'문제',round:'회독'};
@@ -37,7 +37,7 @@ function normalize(o){var d=defaultState();if(!o||typeof o!=='object'||Array.isA
 function loadLocal(){try{return normalize(JSON.parse(localStorage.getItem(LS_KEY)));}catch(e){return defaultState();}}
 var S=loadLocal();
 var ui={tab:'today',date:today(),todayScope:'study',subjectId:null};
-var fb={ready:false,checked:false,user:null,doc:null,unsub:null,syncedAt:0,timer:null,syncing:null,loading:false,error:false};
+var fb={ready:false,checked:false,user:null,doc:null,unsub:null,timer:null,syncing:null,loading:false,error:false,deleting:false,withdrawing:false};
 var push={enabled:false,busy:false};
 
 /* ---------- helpers ---------- */
@@ -107,7 +107,12 @@ var icons={
   play:'<path d="m9 6 9 6-9 6Z"/>',
   left:'<path d="m14 6-6 6 6 6"/>',
   right:'<path d="m10 6 6 6-6 6"/>',
-  bell:'<path d="M18 9a6 6 0 0 0-12 0c0 6-2 6-2 8h16c0-2-2-2-2-8m-8 11a2 2 0 0 0 4 0"/>'
+  bell:'<path d="M18 9a6 6 0 0 0-12 0c0 6-2 6-2 8h16c0-2-2-2-2-8m-8 11a2 2 0 0 0 4 0"/>',
+  profile:'<circle cx="12" cy="8" r="3"/><path d="M5 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"/>',
+  layers:'<path d="m3 8 9-5 9 5-9 5-9-5Zm0 4 9 5 9-5m-18 4 9 5 9-5"/>',
+  flag:'<path d="M5 21V4m0 1c5-4 9 4 14 0v10c-5 4-9-4-14 0"/>',
+  logout:'<path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5m3-8h8m-4-4 4 4-4 4"/>',
+  trash:'<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>'
 };
 function icon(name){return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+icons[name]+'</svg>';}
 function prefersReducedMotion(){return window.matchMedia('(prefers-reduced-motion: reduce)').matches;}
@@ -123,26 +128,25 @@ function toast(msg){var t=$('#toast');t.textContent=msg;t.hidden=false;clearTime
 function persistLocal(){try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){toast('기기 저장 공간이 부족합니다');}}
 function save(){
   S.updatedAt=Math.max(Date.now(),(S.updatedAt||0)+1);persistLocal();
-  if(fb.doc){clearTimeout(fb.timer);fb.timer=setTimeout(pushNow,1200);}
+  if(fb.doc&&!fb.deleting&&!fb.withdrawing){clearTimeout(fb.timer);fb.timer=setTimeout(pushNow,1200);}
 }
 function pushNow(){
   clearTimeout(fb.timer);fb.timer=null;
-  if(!fb.doc||fb.loading)return Promise.resolve(false);
+  if(!fb.doc||fb.loading||fb.deleting||fb.withdrawing)return Promise.resolve(false);
   if(fb.syncing)return fb.syncing;
   var ref=fb.doc,version=S.updatedAt,data={json:JSON.stringify(S),updatedAt:version};
   fb.syncing=fb.db.runTransaction(function(tx){
     return tx.get(ref).then(function(snap){
       var remote=snap.exists?snap.data():null;
-      if(fb.doc===ref&&(!remote||remote.updatedAt<version))tx.set(ref,data);
+      if(fb.doc===ref&&(!remote||(!remote.deleting&&remote.updatedAt<version)))tx.set(ref,data);
     });
   }).then(function(){
-    if(fb.doc===ref){fb.syncedAt=Date.now();fb.error=false;}
+    if(fb.doc===ref)fb.error=false;
     return true;
   }).catch(function(){if(fb.doc===ref)fb.error=true;return false;}).then(function(ok){
     if(fb.doc===ref){
       fb.syncing=null;
-      if(ok&&S.updatedAt>version)fb.timer=setTimeout(pushNow,1200);
-      if(ui.tab==='settings'&&$('#modal').hidden)render();
+      if(ok&&S.updatedAt>version&&!fb.deleting&&!fb.withdrawing)fb.timer=setTimeout(pushNow,1200);
     }
     return ok;
   });
@@ -184,9 +188,12 @@ function initFirebase(){
   loadFirebase().then(function(){
     firebase.initializeApp(window.FIREBASE_CONFIG);
     fb.auth=firebase.auth();fb.auth.languageCode='ko';fb.db=firebase.firestore();fb.ready=true;
+    var withdrawal=takeWithdrawal();
     fb.auth.onAuthStateChanged(onUser);
     fb.auth.getRedirectResult().then(function(result){
-      if(result.operationType==='reauthenticate'){ui.tab='settings';render();}
+      if(result.operationType!=='reauthenticate')return;
+      if(withdrawal&&result.user&&result.user.uid===withdrawal){finishWithdrawal(result);return;}
+      ui.tab='settings';render();
     }).catch(authError);
   }).catch(function(){fb.ready=false;fb.checked=true;render();});
 }
@@ -196,7 +203,7 @@ function onUser(user){
   }
   fb.user=user;fb.checked=true;
   if(fb.unsub){fb.unsub();fb.unsub=null;}
-  clearTimeout(fb.timer);fb.timer=null;fb.doc=null;fb.syncing=null;fb.syncedAt=0;fb.error=false;fb.loading=false;
+  clearTimeout(fb.timer);fb.timer=null;fb.doc=null;fb.syncing=null;fb.error=false;fb.loading=false;fb.deleting=false;
   push.enabled=false;
   if(user){
     var owner=localStorage.getItem(OWNER_KEY);
@@ -206,19 +213,23 @@ function onUser(user){
     fb.unsub=fb.doc.onSnapshot({includeMetadataChanges:true},function(snap){
       if(fb.doc!==ref||snap.metadata.hasPendingWrites||snap.metadata.fromCache)return;
       var d=snap.exists?snap.data():null;
+      if(d&&d.deleting){
+        first=false;fb.loading=false;fb.deleting=true;
+        clearTimeout(fb.timer);fb.timer=null;
+        clearAccountCopy(user.uid);
+        closeSheet();render();return;
+      }
       if(first){
         first=false;fb.loading=false;localStorage.setItem(OWNER_KEY,user.uid);
         if(d&&d.json)adopt(d.json);
         else if(owner){S=defaultState();persistLocal();}
         else if(S.updatedAt)pushNow();
-        fb.syncedAt=Date.now();
         refreshPush();render();return;
       }
       var ru=d&&d.updatedAt||0, lu=S.updatedAt||0;
-      if(d&&d.json&&ru>lu){adopt(d.json);fb.syncedAt=Date.now();if($('#modal').hidden)render();}
+      if(d&&d.json&&ru>lu){adopt(d.json);if($('#modal').hidden)render();}
       else if(ru<lu&&!fb.timer){pushNow();}
-      else{fb.syncedAt=Date.now();}
-    },function(){fb.error=true;render();});
+    },function(){if(fb.doc===ref){fb.error=true;render();}});
     if(!first)refreshPush();
   }
   render();
@@ -258,10 +269,88 @@ function logout(){
   }).catch(function(){toast('동기화를 마친 후 로그아웃해 주세요.');});
 }
 
+function takeWithdrawal(){
+  try{
+    var uid=sessionStorage.getItem(WITHDRAWAL_KEY);
+    sessionStorage.removeItem(WITHDRAWAL_KEY);
+    return uid;
+  }catch(e){return null;}
+}
+function clearAccountCopy(uid){
+  var owner=localStorage.getItem(OWNER_KEY);
+  if(owner===uid||(fb.user&&fb.user.uid===uid))S=defaultState();
+  if(owner!==uid)return;
+  localStorage.removeItem(LS_KEY);
+  localStorage.removeItem(OWNER_KEY);
+}
+function withdrawalError(e){
+  fb.withdrawing=false;
+  if(fb.doc&&!fb.deleting&&S.updatedAt&&!fb.timer)fb.timer=setTimeout(pushNow,1200);
+  ui.tab='settings';render();
+  if(e.code==='kakao/unlink-failed'){toast('카카오 연결을 해제하지 못했어요. 다시 시도해 주세요.');return;}
+  if(e.code==='auth/user-mismatch'||e.code==='auth/popup-closed-by-user'||e.code==='auth/cancelled-popup-request'){authError(e);return;}
+  toast(fb.deleting?'연결을 확인하고 회원 탈퇴를 마무리해 주세요.':'회원 탈퇴를 완료하지 못했어요. 다시 시도해 주세요.');
+}
+function confirmWithdrawal(){
+  if(!fb.user||fb.withdrawing)return;
+  var provider=socialProvider(fb.user);
+  if(!provider){toast('Google 또는 카카오로 다시 로그인해 주세요.');return;}
+  if(!navigator.onLine){toast('인터넷에 연결한 뒤 다시 시도해 주세요.');return;}
+  try{sessionStorage.setItem(WITHDRAWAL_KEY,fb.user.uid);}
+  catch(e){toast('브라우저에서 세션 저장을 허용해 주세요.');return;}
+  fb.withdrawing=true;closeSheet();render();
+  authenticate(provider,true).then(function(result){
+    var uid=takeWithdrawal();
+    if(result&&result.user&&result.user.uid===uid&&result.operationType==='reauthenticate')finishWithdrawal(result);
+    else withdrawalError({code:'auth/user-mismatch'});
+  }).catch(function(e){takeWithdrawal();withdrawalError(e);});
+}
+function unlinkKakao(result){
+  var kakao=kakaoProvider();
+  if(!kakao||socialProvider(result.user)!==kakao)return Promise.resolve();
+  var token=result.credential&&result.credential.accessToken;
+  if(!token)return Promise.reject({code:'kakao/unlink-failed'});
+  return fetch('https://kapi.kakao.com/v1/user/unlink',{
+    method:'POST',headers:{Authorization:'Bearer '+token},referrerPolicy:'no-referrer'
+  }).then(function(res){
+    if(!res.ok)throw new Error();
+  }).catch(function(){throw {code:'kakao/unlink-failed'};});
+}
+function deletePushDevices(ref){
+  return ref.collection('plannerPushDevices').limit(200).get({source:'server'}).then(function(snap){
+    if(snap.empty)return;
+    var batch=fb.db.batch();
+    snap.forEach(function(doc){batch.delete(doc.ref);});
+    return batch.commit().then(function(){return deletePushDevices(ref);});
+  });
+}
+function finishWithdrawal(result){
+  var user=result.user,current=fb.auth.currentUser;
+  if(!current||current.uid!==user.uid){withdrawalError({code:'auth/user-mismatch'});return;}
+  fb.withdrawing=true;closeSheet();render();
+  var ref=fb.db.collection('users').doc(user.uid);
+  ref.collection('plannerPushDevices').limit(1).get({source:'server'}).then(function(){
+    return unlinkKakao(result);
+  }).then(function(){
+    return fb.db.runTransaction(function(tx){
+      return tx.get(ref).then(function(snap){
+        if(!snap.exists||!snap.data().deleting)tx.set(ref,{deleting:true});
+      });
+    });
+  }).then(function(){
+    fb.deleting=true;clearAccountCopy(user.uid);
+    return deletePushDevices(ref);
+  }).then(function(){
+    return user.delete();
+  }).then(function(){
+    fb.withdrawing=false;clearAccountCopy(user.uid);render();toast('회원 탈퇴가 완료됐어요.');
+  }).catch(withdrawalError);
+}
+
 /* ---------- browser notifications ---------- */
 function pushSupported(){return 'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window&&window.isSecureContext;}
 function pushKey(){return (window.FIREBASE_CONFIG||{}).pushPublicKey||'';}
-function pushReady(){return pushSupported()&&fb.doc&&/^[\w-]{87}$/.test(pushKey());}
+function pushReady(){return pushSupported()&&fb.doc&&!fb.deleting&&!fb.withdrawing&&/^[\w-]{87}$/.test(pushKey());}
 function keyBytes(value){
   var raw=atob(value.replace(/-/g,'+').replace(/_/g,'/')+'=');
   return Uint8Array.from(raw,function(c){return c.charCodeAt(0);});
@@ -533,22 +622,35 @@ function viewStats(){
     panel('루틴 연속 달성',rout||'<div class="empty">등록된 루틴이 없습니다.</div>')+
     panel('공부 시간 (최근 7일 · 총 '+fmtDur(wtotal)+')',study||'<div class="empty">과목을 추가하면 과목별 공부 시간이 표시됩니다.</div>');
 }
+function brandMark(logo,size){
+  return '<img src="icons/'+logo+'" width="'+size+'" height="'+size+'" alt="">';
+}
+function accountCard(user){
+  var provider=socialProvider(user),name=socialName(user);
+  var kind=provider==='google.com'?'google':provider?'kakao':'account';
+  var badge=kind==='google'?brandMark('google-g.png',23):kind==='kakao'?brandMark('kakao-mark.svg',23):icon('profile');
+  return '<section class="settings-account" aria-label="계정">'+
+    '<div class="account-identity"><span class="account-brand '+kind+'">'+badge+'</span><div class="account-identity-text">'+
+    '<span class="account-provider">'+esc(name)+(provider?' 계정':'')+'</span>'+
+    (user.email?'<strong class="account-email">'+esc(user.email)+'</strong>':'')+'</div></div>'+
+    '<div class="account-profile"><button class="hrow" data-a="editNickname"><span>닉네임</span><span class="r">'+(S.nickname?esc(S.nickname):'등록')+'</span>'+icon('right')+'</button>'+
+    phoneRow(user.phoneNumber)+'</div></section>';
+}
+function settingsPanel(title,mark,content,action){
+  return '<section class="panel settings-panel" data-mark="'+mark+'"><h2><span class="section-mark">'+icon(mark)+'</span><span>'+title+'</span>'+(action||'')+'</h2>'+content+'</section>';
+}
 function viewSettings(){
-  var user=fb.user,phone=user.phoneNumber;
-  var acc='<div class="hrow"><span>로그인 방법</span><span class="r">'+socialName(user)+'</span></div>'+
-    (user.email?'<div class="hrow"><span>이메일</span><span class="r">'+esc(user.email)+'</span></div>':'')+
-    '<button class="hrow" data-a="editNickname"><span>닉네임</span><span class="r">'+(S.nickname?esc(S.nickname)+' · 수정':'등록')+'</span>'+icon('right')+'</button>'+
-    phoneRow(phone)+
-    '<div class="hrow"><span>동기화</span><span class="r">'+(!navigator.onLine?'오프라인 · 기기에 저장':fb.error?'확인 필요':fb.syncedAt?'동기화됨':'동기화 중…')+'</span></div>'+
-    '<button class="hrow" data-a="logout"><span style="color:var(--danger)">로그아웃</span></button>';
   var cats=categoriesFor('life').map(function(c){return '<button class="hrow" data-a="editCategory" data-id="'+esc(c.id)+'"><span class="l"><span class="dot" style="background:'+categoryColor(c)+'"></span>'+esc(c.name)+'</span><span class="r">수정</span></button>';}).join('');
-  var dds=S.ddays.slice().sort(function(a,b){return a.date<b.date?-1:1;}).map(function(x){return '<button class="hrow" data-a="editDday" data-id="'+x.id+'"><span class="l">'+esc(x.title)+'</span><span class="r">'+x.date+' · '+ddayText(x.date)+' ›</span></button>';}).join('');
-  return '<div class="head"><h1>설정</h1></div>'+
-    panel('계정',acc)+
-    panel('달력','<label class="hrow week-start"><span>한 주의 시작</span><select data-c="weekStart"><option value="0">일요일</option><option value="1"'+(firstWeekday()?' selected':'')+'>월요일</option></select></label>')+
-    panel('생활 카테고리',cats,'<button data-a="addCategory" data-scope="life" aria-label="생활 카테고리 추가">'+icon('plus')+'추가</button>')+
-    panel('알림',pushKey()?pushSettings():'<div class="note">카카오톡 알림톡을 준비 중입니다.</div>')+
-    panel('D-day',dds||'<div class="empty">시험일을 등록하면 오늘 화면에 표시됩니다.</div>','<button data-a="addDday" aria-label="D-day 추가">'+icon('plus')+'추가</button>');
+  var dds=S.ddays.slice().sort(function(a,b){return a.date<b.date?-1:1;}).map(function(x){return '<button class="hrow" data-a="editDday" data-id="'+esc(x.id)+'"><span class="l">'+esc(x.title)+'<small>'+esc(x.date)+'</small></span><span class="day-tag">'+ddayText(x.date)+'</span></button>';}).join('');
+  return '<div class="settings-page"><div class="head"><h1>설정</h1></div>'+
+    accountCard(fb.user)+'<div class="settings-grid">'+
+    settingsPanel('달력','today','<label class="hrow week-start"><span>한 주의 시작</span><select data-c="weekStart"><option value="0">일요일</option><option value="1"'+(firstWeekday()?' selected':'')+'>월요일</option></select></label>')+
+    settingsPanel('생활 카테고리','layers',cats,'<button data-a="addCategory" data-scope="life" aria-label="생활 카테고리 추가">'+icon('plus')+'추가</button>')+
+    settingsPanel('알림','bell',pushKey()?pushSettings():'<div class="setting-note">카카오톡 알림톡을 준비 중이에요.</div>')+
+    settingsPanel('D-day','flag',dds||'<div class="setting-note">시험일을 등록하면 오늘 화면에 표시돼요.</div>','<button data-a="addDday" aria-label="D-day 추가">'+icon('plus')+'추가</button>')+
+    '</div><div class="settings-actions" role="group" aria-label="계정 관리">'+
+    '<button data-a="logout">'+icon('logout')+'로그아웃</button>'+
+    '<button class="withdraw-link" data-a="askWithdrawal">'+icon('trash')+'회원 탈퇴</button></div></div>';
 }
 function phoneRow(phone){
   var number=phone&&phone.replace(/^\+8210(\d{4})(\d{4})$/,'010-$1-$2');
@@ -559,8 +661,8 @@ function viewLogin(){
   var kakao=kakaoProvider();
   var actions=fb.ready?
     '<p>'+(kakao?'로그인 방법별로 계획과 기록을 저장해요.':'계정에 로그인하고 계획과 기록을 저장하세요.')+'</p><div class="social-actions">'+
-    '<button class="google-login" data-a="login" data-provider="google"><img src="icons/google-g.png" width="18" height="18" alt=""><span>Google 계정으로 로그인</span></button>'+
-    (kakao?'<button class="kakao-login" data-a="login" data-provider="kakao"><img src="icons/kakao-login.svg" width="224" height="46" alt="카카오 로그인"></button>':'')+'</div>':
+    '<button class="google-login" data-a="login" data-provider="google">'+brandMark('google-g.png',18)+'<span>Google로 계속하기</span></button>'+
+    (kakao?'<button class="kakao-login" data-a="login" data-provider="kakao">'+brandMark('kakao-mark.svg',14)+'<span>카카오로 계속하기</span></button>':'')+'</div>':
     '<p>로그인 서비스에 연결할 수 없어요.</p><button class="btn block" data-a="retryAuth">다시 연결</button>';
   return '<div class="login"><img class="logo" src="icons/icon-192.png" alt=""><h1>하루 (Haru)</h1>'+actions+'</div>';
 }
@@ -569,14 +671,19 @@ function viewProfileGate(){
   var next=phone&&S.nickname?'editPhone':'editNickname';
   return '<div class="login"><h1>가입 정보 등록</h1><p>'+(phone?'닉네임과 휴대폰 인증을 마치면 하루를 시작할 수 있어요.':'닉네임을 등록하면 하루를 시작할 수 있어요.')+'</p>'+
     '<button class="btn primary block" data-a="'+next+'">'+(next==='editPhone'?'휴대폰 인증':'닉네임 등록')+'</button>'+
-    '<button class="btn block" data-a="logout">로그아웃</button></div>';
+    '<div class="settings-actions"><button data-a="logout">로그아웃</button><button class="withdraw-link" data-a="askWithdrawal">회원 탈퇴</button></div></div>';
 }
 function render(){
   var app=$('#app'),tb=$('#tabbar'),body=document.body;
   var profilePending=fb.user&&needsProfile();
-  if(fb.checked&&!fb.loading&&fb.user&&!profilePending&&ui.tab==='today')body.dataset.todayScope=ui.todayScope;
+  if(fb.checked&&!fb.loading&&fb.user&&!fb.deleting&&!fb.withdrawing&&!profilePending&&ui.tab==='today')body.dataset.todayScope=ui.todayScope;
   else delete body.dataset.todayScope;
   if(!fb.checked){app.innerHTML='<div class="splash">불러오는 중…</div>';tb.hidden=true;return;}
+  if(fb.user&&(fb.withdrawing||fb.deleting)){
+    app.innerHTML=fb.withdrawing?'<div class="splash" role="status">회원 탈퇴를 처리하고 있어요.</div>':
+      '<div class="login"><h1>회원 탈퇴 마무리</h1><p>본인을 다시 확인하고 탈퇴를 완료해 주세요.</p><button class="btn block danger" data-a="askWithdrawal">탈퇴 마무리</button><button class="btn block" data-a="logout">로그아웃</button></div>';
+    tb.hidden=true;$('#timerbar').hidden=true;body.classList.remove('timing');return;
+  }
   if(fb.loading){app.innerHTML='<div class="splash">'+(fb.error?'계정 데이터를 불러올 수 없습니다. 인터넷 연결과 Firebase 설정을 확인하고 다시 열어 주세요.':'계정 데이터를 불러오는 중…')+'</div>';tb.hidden=true;$('#timerbar').hidden=true;return;}
   if(!fb.user||profilePending){app.innerHTML=fb.user?viewProfileGate():viewLogin();tb.hidden=true;$('#timerbar').hidden=true;body.classList.remove('timing');return;}
   tb.hidden=false;
@@ -658,6 +765,11 @@ function openSheet(title,body,onSubmit,onDelete,quick){
     save();render();
     if(next)quick(result);
   });
+}
+function withdrawalSheet(){
+  openSheet('회원 탈퇴',
+    '<div class="withdraw-copy"><span class="section-mark">'+icon('trash')+'</span><p>하루 계정과 계획, 루틴, 공부 기록이 삭제돼요. 삭제 후에는 복구할 수 없어요.</p></div>'+
+    '<div class="sheet-foot"><button type="button" class="btn" data-a="closeSheet">취소</button><button type="button" class="btn danger" data-a="confirmWithdrawal">본인 확인 후 탈퇴</button></div>');
 }
 function nicknameForm(){
   openSheet(S.nickname?'닉네임 수정':'닉네임 등록',
@@ -1117,6 +1229,8 @@ var A={
   },
   retryAuth:function(){location.reload();},
   logout:function(){logout();},
+  askWithdrawal:withdrawalSheet,
+  confirmWithdrawal:confirmWithdrawal,
   editNickname:nicknameForm,
   editPhone:function(){phoneForm();},
   sendPhoneCode:sendPhoneCode,
@@ -1154,8 +1268,7 @@ document.addEventListener('visibilitychange',function(){
   if(document.hidden){if(fb.doc&&fb.timer){pushNow();}}
   else{followToday();refreshPush();if($('#modal').hidden)render();}
 });
-window.addEventListener('online',function(){if(fb.doc)pushNow();if(ui.tab==='settings'&&$('#modal').hidden)render();});
-window.addEventListener('offline',function(){if(ui.tab==='settings'&&$('#modal').hidden)render();});
+window.addEventListener('online',function(){if(fb.doc)pushNow();});
 
 var lastToday=today();
 function followToday(){var day=today();if(ui.date===lastToday)ui.date=day;lastToday=day;}

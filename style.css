@@ -395,25 +395,57 @@ button.hrow .r { margin-inline-start: auto; }
 .study-row { display: block; }
 .study-row > div:first-child { display: flex; justify-content: space-between; gap: 8px; }
 .note { color: var(--sub); font-size: .875rem; line-height: 1.6; }
+.settings-account { margin-bottom: 12px; overflow: hidden; border: 1px solid #e0e7f6; border-radius: 22px; background: white; box-shadow: var(--panel-shadow); }
+.account-identity { display: flex; align-items: center; gap: 13px; min-height: 86px; padding: 15px 16px; background: linear-gradient(105deg, #eaf0ff, #f3efff); }
+.account-brand { display: grid; flex: none; place-items: center; width: 46px; height: 46px; border-radius: 15px; background: #fff; box-shadow: 0 2px 5px rgba(35, 54, 100, .08); color: var(--accent-ink); }
+.account-brand.kakao { background: #fee500; }
+.account-brand img { object-fit: contain; }
+.account-identity-text { min-width: 0; }
+.account-provider { display: block; color: #3c518b; font-size: .8125rem; font-weight: 650; }
+.account-email, .account-provider:only-child { display: block; margin-top: 2px; color: var(--text); font-size: 1.05rem; font-weight: 750; overflow-wrap: anywhere; }
+.account-profile { padding: 1px 15px; }
+.settings-grid { display: grid; gap: 12px; }
+.settings-panel { --setting-ink: #2f478f; --setting-fill: #eaf0ff; margin: 0; }
+.settings-panel[data-mark="layers"] { --setting-ink: #276955; --setting-fill: #e8f5ef; }
+.settings-panel[data-mark="bell"] { --setting-ink: #684489; --setting-fill: #f1eaf8; }
+.settings-panel[data-mark="flag"] { --setting-ink: #83431f; --setting-fill: #fff1e4; }
+.settings-panel h2 { justify-content: flex-start; min-height: 44px; margin: 0 0 5px; }
+.settings-panel h2 button { margin-left: auto; color: var(--setting-ink); background: var(--setting-fill); }
+.settings-panel .section-mark { color: var(--setting-ink); background: var(--setting-fill); }
+.setting-note { padding: 9px 11px; border-radius: 11px; background: var(--setting-fill); color: var(--setting-ink); font-size: .875rem; }
+.settings-panel .hrow small { display: block; color: var(--sub); font-size: .8125rem; }
+.day-tag { flex: none; padding: 4px 9px; border-radius: 10px; background: var(--setting-fill); color: var(--setting-ink); font-size: .8125rem; font-weight: 700; }
+.settings-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+.settings-actions button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 5px; border: 1px solid var(--line); border-radius: 13px; background: white; color: var(--sub); font-size: .875rem; font-weight: 650; }
+.settings-actions button svg { width: 16px; height: 16px; }
+.settings-actions .withdraw-link { border-color: #f4e1e6; background: #fff5f7; color: var(--danger); }
+.withdraw-copy { display: flex; align-items: flex-start; gap: 11px; margin: 14px 0 4px; }
+.withdraw-copy .section-mark { background: #fff0f2; color: var(--danger); }
+.withdraw-copy p { margin: 0; color: var(--sub); font-size: .9375rem; }
+.withdraw-copy + .sheet-foot .danger { flex: 1; }
 .login { max-width: 400px; margin: min(11vh, 108px) auto 0; padding: 28px 20px 22px; text-align: center; background: white; border: 1px solid var(--line); border-radius: var(--panel-radius); box-shadow: var(--panel-shadow); }
 .login .logo { width: 76px; height: 76px; border-radius: 22px; margin-bottom: 15px; }
 .login p { color: var(--sub); font-size: .9rem; }
 .social-actions { display: grid; gap: 8px; max-width: 224px; margin: 18px auto 0; }
-.social-actions button { min-height: 46px; border-radius: 12px; }
-.google-login {
+.social-actions button {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
+  min-height: 46px;
   padding: 6px 12px;
+  border-radius: 12px;
+  font-weight: 650;
+  font-size: .875rem;
+}
+.google-login {
   border: 1px solid #747775;
   background: #fff;
   color: #1f1f1f;
   font: 500 .875rem/1.25rem "Google Sans", Roboto, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 }
-.google-login img { flex: none; width: 18px; height: 18px; object-fit: contain; }
-.kakao-login { display: block; }
-.kakao-login img { display: block; width: 100%; height: auto; }
+.social-actions img { flex: none; object-fit: contain; }
+.kakao-login { background: #fee500; color: #191919; }
 #toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tab-h) + var(--tab-bottom) + 14px); background: var(--text); color: white; font-size: .875rem; padding: 8px 14px; border-radius: 14px; z-index: 30; max-width: 90vw; text-align: center; pointer-events: none; }
 body.timing #toast { bottom: calc(var(--tab-h) + var(--tab-bottom) + 77px); }
 #toast:not([hidden]) { animation: toast-in 160ms var(--ease-out); }
@@ -432,6 +464,7 @@ body.timing #toast { bottom: calc(var(--tab-h) + var(--tab-bottom) + 77px); }
   .day-overview { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: start; }
   .week { min-height: 110px; }
   .checklists.life-lists { grid-template-columns: 1fr 1fr; align-items: start; }
+  .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .sheet { bottom: 16px; border-radius: 26px; }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -23,6 +23,8 @@
 
 기기에서 처음 연결하는 계정에 저장 데이터가 있으면 계정의 상태를 불러온다. 여러 기기에서 수정할 때는 문서 전체의 최신 버전이 채택된다.
 
+회원 탈퇴 기능을 배포할 때는 최신 Firestore 규칙을 먼저 적용한다. 탈퇴하면 본인 확인 후 카카오 연결과 해당 계정의 플래너 기록, 알림 기기 등록, Firebase 인증 계정을 삭제한다. 삭제된 기록이 다른 기기에서 다시 올라오지 않도록 Firestore에 탈퇴 표시를 남긴다.
+
 ## 카카오 로그인 활성화
 
 1. 카카오디벨로퍼스에서 하루 앱의 **카카오 로그인**과 **OpenID Connect**를 켠다. REST API 키의 리디렉션 URI에 `https://haruplanner.vercel.app/__/auth/handler`를 추가한다. [카카오 로그인 설정](https://developers.kakao.com/docs/ko/kakaologin/prerequisite)

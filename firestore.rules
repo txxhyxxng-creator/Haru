@@ -7,7 +7,20 @@ service cloud.firestore {
         return request.auth != null && request.auth.uid == uid;
       }
 
-      allow read, write: if isOwner();
+      function validWrite() {
+        return !request.resource.data.get('deleting', false) ||
+          request.resource.data.keys().hasOnly(['deleting']);
+      }
+
+      function accountDeleting() {
+        let account = /databases/$(database)/documents/users/$(uid);
+        return exists(account) && get(account).data.get('deleting', false);
+      }
+
+      allow read: if isOwner();
+      allow create: if isOwner() && validWrite();
+      allow update: if isOwner() && !resource.data.get('deleting', false) && validWrite();
+      allow delete: if isOwner() && !resource.data.get('deleting', false);
 
       match /plannerPushDevices/{deviceId} {
         function validDevice() {
@@ -21,11 +34,11 @@ service cloud.firestore {
             data.subscription.keys.auth is string && data.subscription.keys.auth.size() == 22;
         }
 
-        allow get, delete: if isOwner();
-        allow create: if isOwner() && validDevice() &&
+        allow read, delete: if isOwner();
+        allow create: if isOwner() && !accountDeleting() && validDevice() &&
           request.resource.data.keys().hasOnly(['subscription', 'timezone', 'startedAt']) &&
           request.resource.data.startedAt == request.time;
-        allow update: if isOwner() && validDevice() &&
+        allow update: if isOwner() && !accountDeleting() && validDevice() &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['subscription', 'timezone', 'startedAt']) &&
           (request.resource.data.startedAt == resource.data.startedAt || request.resource.data.startedAt == request.time);
       }
