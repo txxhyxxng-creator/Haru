@@ -17,12 +17,6 @@ function normalize(o){var d=defaultState();if(!o||typeof o!=='object'||Array.isA
   if(!Array.isArray(o.categories)||!o.categories.length)o.categories=d.categories;
   if(typeof o.done!=='object'||Array.isArray(o.done))o.done={};
   return o;}
-function validBackup(o){
-  if(!o||o.v!==1||!Array.isArray(o.categories)||!Array.isArray(o.items))return false;
-  return ['categories','items','subjects','plans','sessions','ddays'].every(function(key){
-    return o[key]===undefined||(Array.isArray(o[key])&&o[key].every(function(x){return x&&typeof x.id==='string';}));
-  });
-}
 function loadLocal(){try{return normalize(JSON.parse(localStorage.getItem(LS_KEY)));}catch(e){return defaultState();}}
 var S=loadLocal();
 var ui={tab:'today',date:today(),cat:'all',subjectId:null};
@@ -68,6 +62,12 @@ var icons={
   bell:'<path d="M18 9a6 6 0 0 0-12 0c0 6-2 6-2 8h16c0-2-2-2-2-8m-8 11a2 2 0 0 0 4 0"/>'
 };
 function icon(name){return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+icons[name]+'</svg>';}
+var reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+function animateUi(el,frames,duration){
+  if(el&&el.animate&&!reducedMotion.matches){
+    return el.animate(frames,{duration:duration,easing:'cubic-bezier(.23, 1, .32, 1)'});
+  }
+}
 var toastT;
 function toast(msg){var t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){t.hidden=true;},2400);}
 
@@ -369,7 +369,9 @@ function viewToday(){
     '<div class="day-overview"><div><div class="week"><button class="nav" data-a="weekShift" data-n="-7" aria-label="이전 주">'+icon('left')+'</button>'+wk+'<button class="nav" data-a="weekShift" data-n="7" aria-label="다음 주">'+icon('right')+'</button></div>'+(dd?'<div class="chips countdowns">'+dd+'</div>':'')+'</div>'+
     '<div class="card day-progress"><div class="progress-meta"><div class="cap">하루 달성률</div><div class="progress-count">'+
       (r.total?r.total+'개 중 '+r.done+'개 완료':'등록한 계획이 없어요')+'</div>'+(todaySec?'<div class="cap study-today">'+icon('clock')+'공부 '+fmtDur(todaySec)+'</div>':'')+'</div>'+
-      '<div class="progress-ring" style="--progress:'+pct+'%"><strong class="big">'+(r.total?pct+'%':'–')+'</strong></div></div></div>'+
+      '<div class="progress-ring"><svg viewBox="0 0 72 72" aria-hidden="true">'+
+      '<circle class="ring-track" cx="36" cy="36" r="32"></circle><circle class="ring-value" cx="36" cy="36" r="32" pathLength="100" stroke-dasharray="'+pct+' 100"></circle>'+
+      '</svg><strong class="big">'+(r.total?pct+'%':'–')+'</strong></div></div></div>'+
     (activeCats.length?'<div class="chips filters">'+chips+'</div>':'')+
     '<div class="checklists">'+section('학습 계획',t.plans.filter(f),'등록한 학습 계획이 없습니다.','addPlan','subjects')+
     section('할 일',t.todos.filter(f),'등록한 할 일이 없습니다.','addTodo','task')+
@@ -452,7 +454,6 @@ function viewSettings(){
     panel('생활 카테고리',cats,'<button data-a="addCategory" data-scope="life" aria-label="생활 카테고리 추가">'+icon('plus')+'추가</button>')+
     panel('푸시 알림',pushSettings())+
     panel('D-day',dds||'<div class="empty">시험일을 등록하면 오늘 화면에 표시됩니다.</div>','<button data-a="addDday" aria-label="D-day 추가">'+icon('plus')+'추가</button>')+
-    panel('백업','<button class="hrow" data-a="export"><span>백업 파일 내보내기</span>'+icon('right')+'</button><button class="hrow" data-a="import"><span>백업 파일 가져오기</span>'+icon('right')+'</button>')+
     panel('홈 화면에 추가','<div class="note">사파리에서 이 페이지를 연 뒤 공유 버튼 → "홈 화면에 추가"를 누르면 앱처럼 전체 화면으로 실행됩니다.</div>');
 }
 function viewLogin(){
@@ -466,11 +467,21 @@ function render(){
   tb.hidden=false;
   var v={today:viewToday,subjects:viewSubjects,stats:viewStats,settings:viewSettings}[ui.tab]||viewToday;
   app.innerHTML=v();
-  Array.prototype.forEach.call(tb.querySelectorAll('button'),function(b){
-    var current=b.dataset.tab===ui.tab;
-    if(current)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+  Array.prototype.forEach.call(tb.querySelectorAll('button'),function(b,i){
+    if(b.dataset.tab===ui.tab){
+      b.setAttribute('aria-current','page');
+      tb.style.setProperty('--active-tab',i);
+    }else b.removeAttribute('aria-current');
   });
   renderTimer();
+}
+var screenMotion;
+function renderScreen(pointer){
+  if(screenMotion)screenMotion.cancel();
+  render();
+  if(pointer)screenMotion=animateUi($('#app'),[
+    {opacity:.91,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}
+  ],170);
 }
 function renderTimer(){
   var bar=$('#timerbar');
@@ -483,11 +494,25 @@ setInterval(function(){var t=document.getElementById('tt');if(t&&S.timer)t.textC
 
 /* ---------- sheets & forms ---------- */
 var sheetDel=null,sheetTrigger=null;
-function closeSheet(){
-  var m=$('#modal');m.hidden=true;m.innerHTML='';sheetDel=null;
+function clearSheet(m){
+  m.hidden=true;m.innerHTML='';m.classList.remove('sheet-closing');sheetDel=null;
   document.body.classList.remove('sheet-open');
   if(sheetTrigger&&document.contains(sheetTrigger))sheetTrigger.focus();
   sheetTrigger=null;
+}
+function closeSheet(pointer){
+  var m=$('#modal'),sheet=m.querySelector('.sheet');
+  if(!pointer||!sheet||reducedMotion.matches||!sheet.animate){clearSheet(m);return;}
+  if(m.classList.contains('sheet-closing'))return;
+  m.classList.add('sheet-closing');
+  var backdrop=m.querySelector('.sheet-bg'),start=window.getComputedStyle(sheet);
+  var exit=animateUi(sheet,[
+    {transform:start.transform,opacity:start.opacity},{transform:'translateY(24px)',opacity:.78}
+  ],160);
+  animateUi(backdrop,[{opacity:window.getComputedStyle(backdrop).opacity},{opacity:0}],160);
+  sheet.classList.remove('sheet-enter');
+  backdrop.classList.remove('sheet-bg-enter');
+  exit.onfinish=function(){if(m.querySelector('.sheet')===sheet)clearSheet(m);};
 }
 function formError(message){
   var error=$('#formError');error.textContent=message;error.hidden=false;error.focus();return false;
@@ -497,18 +522,22 @@ function openSheet(title,body,onSubmit,onDelete,quick){
   sheetDel=onDelete||null;
   var enter=m.hidden&&!(active&&active.matches(':focus-visible'));
   if(m.hidden)sheetTrigger=active;
-  m.innerHTML='<div class="sheet-bg" data-a="closeSheet"></div><form class="sheet'+(enter?' sheet-enter':'')+'" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" novalidate><div class="sheet-head"><h3 id="sheetTitle" tabindex="-1">'+title+'</h3><button type="button" class="x" data-a="closeSheet" aria-label="닫기">'+icon('close')+'</button></div>'+body+
+  m.classList.remove('sheet-closing');
+  m.innerHTML='<div class="sheet-bg'+(enter?' sheet-bg-enter':'')+'" data-a="closeSheet"></div><form class="sheet'+(enter?' sheet-enter':'')+'" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" novalidate><div class="sheet-head"><h3 id="sheetTitle" tabindex="-1">'+title+'</h3><button type="button" class="x" data-a="closeSheet" aria-label="닫기">'+icon('close')+'</button></div>'+body+
     (onSubmit?'<div id="formError" class="form-error" tabindex="-1" hidden></div><div class="sheet-foot">'+(onDelete?'<button type="button" class="btn danger" data-a="sheetDelete">삭제</button>':'')+(quick?'<button type="submit" class="btn" data-next="true">저장하고 다음</button>':'')+'<button type="submit" class="btn primary">저장</button></div>':'')+'</form>';
   m.hidden=false;
   document.body.classList.add('sheet-open');
   $('#sheetTitle').focus();
   m.querySelector('form').addEventListener('submit',function(e){
-    e.preventDefault();if(!onSubmit)return;
+    e.preventDefault();if(!onSubmit||m.classList.contains('sheet-closing'))return;
     $('#formError').hidden=true;
     var next=!!(quick&&e.submitter&&e.submitter.dataset.next);
     var result=onSubmit(new FormData(e.target));
     if(result===false)return;
-    if(!next)closeSheet();
+    if(!next){
+      var current=document.activeElement;
+      closeSheet(current&&!current.matches(':focus-visible'));
+    }
     save();render();
     if(next)quick(result);
   });
@@ -642,17 +671,38 @@ function ddayForm(d){
 
 /* ---------- actions ---------- */
 var A={
-  tab:function(d){ui.tab=d.tab;if(d.tab==='subjects')ui.subjectId=null;window.scrollTo(0,0);render();},
+  tab:function(d,pointer){
+    var changed=ui.tab!==d.tab;
+    var returning=d.tab==='subjects'&&ui.subjectId;
+    $('#tabbar').classList.toggle('tab-moving',pointer&&changed);
+    ui.tab=d.tab;
+    if(d.tab==='subjects')ui.subjectId=null;
+    window.scrollTo(0,0);
+    renderScreen(pointer&&(changed||returning));
+  },
   date:function(d){ui.date=d.d;render();},
   weekShift:function(d){ui.date=addDays(ui.date,+d.n);render();},
   goToday:function(){ui.date=today();render();},
   cat:function(d){ui.cat=d.id;render();},
-  toggle:function(d){
+  toggle:function(d,pointer){
+    var ringBefore=pointer?$('.ring-value'):null;
+    var previous=ringBefore&&ringBefore.getAttribute('stroke-dasharray');
     if(d.kind==='plan'){var p=byId(S.plans,d.id);if(p)p.done=!p.done;}
     else{var it=byId(S.items,d.id);if(!it)return;var dt=ui.date;if(!S.done[dt])S.done[dt]={};if(S.done[dt][it.id])delete S.done[dt][it.id];else S.done[dt][it.id]=1;if(!Object.keys(S.done[dt]).length)delete S.done[dt];}
     save();render();
     var buttons=$('#app').querySelectorAll('.chk');
-    for(var i=0;i<buttons.length;i++)if(buttons[i].dataset.id===d.id){buttons[i].focus();break;}
+    for(var i=0;i<buttons.length;i++)if(buttons[i].dataset.id===d.id){
+      buttons[i].focus();
+      if(pointer&&buttons[i].getAttribute('aria-pressed')==='true'){
+        animateUi(buttons[i],[{transform:'scale(.88)'},{transform:'scale(1)'}],150);
+      }
+      break;
+    }
+    var ring=previous&&$('.ring-value');
+    if(ring){
+      var target=ring.getAttribute('stroke-dasharray');
+      if(target!==previous)animateUi(ring,[{strokeDasharray:previous},{strokeDasharray:target}],230);
+    }
   },
   edit:function(d){
     if(d.kind==='plan'){var p=byId(S.plans,d.id);if(p)planForm(p);}
@@ -673,8 +723,8 @@ var A={
   addPlan:function(d){planForm(null,d.subject||ui.subjectId);},
   addSubject:function(d){subjectForm(null,d.category);},
   editSubject:function(d){var s=subj(d.id);if(s)subjectForm(s);},
-  openSubject:function(d){ui.subjectId=d.id;window.scrollTo(0,0);render();},
-  backSubjects:function(){ui.subjectId=null;render();},
+  openSubject:function(d,pointer){ui.subjectId=d.id;window.scrollTo(0,0);renderScreen(pointer);},
+  backSubjects:function(d,pointer){ui.subjectId=null;renderScreen(pointer);},
   addCategory:function(d){categoryForm(null,d.scope);},
   editCategory:function(d){var c=byId(S.categories,d.id);if(c)categoryForm(c);},
   addDday:function(){ddayForm();},
@@ -686,8 +736,8 @@ var A={
     var s=subj(d.subject);toast((s?s.name:'공부')+' 타이머 시작');
   },
   timerStop:function(){var sec=timerElapsed();stopTimer();save();render();toast(sec>=1?'공부 시간 '+fmtDur(sec)+' 기록':'타이머를 종료했습니다.');},
-  closeSheet:function(){closeSheet();},
-  sheetDelete:function(){if(!sheetDel||!confirm('삭제할까요?'))return;sheetDel();closeSheet();save();render();},
+  closeSheet:function(d,pointer){closeSheet(pointer);},
+  sheetDelete:function(d,pointer){if(!sheetDel||!confirm('삭제할까요?'))return;sheetDel();closeSheet(pointer);save();render();},
   login:function(){login();},
   logout:function(){logout();},
   localMode:function(){
@@ -703,24 +753,12 @@ var A={
     push.busy=true;render();
     disablePush().then(function(){toast('이 기기의 푸시 알림을 껐습니다.');},function(){toast('연결을 확인하고 다시 시도해 주세요.');})
       .then(function(){push.busy=false;render();});
-  },
-  export:function(){
-    var name='planner-backup-'+today()+'.json',blob=new Blob([JSON.stringify(S)],{type:'application/json'});
-    function download(){
-      var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();
-      setTimeout(function(){URL.revokeObjectURL(a.href);},1000);
-    }
-    try{var f=new File([blob],name,{type:'application/json'});
-      if(navigator.share&&navigator.canShare&&navigator.canShare({files:[f]})){
-        navigator.share({files:[f],title:name}).catch(function(e){if(e.name!=='AbortError')download();});return;
-      }}catch(e){}
-    download();
-  },
-  import:function(){$('#importFile').click();}
+  }
 };
 document.addEventListener('click',function(e){
   var el=e.target.closest('[data-a]');if(!el)return;
-  var fn=A[el.dataset.a];if(fn)fn(el.dataset,el);
+  if(el.closest('#modal.sheet-closing'))return;
+  var fn=A[el.dataset.a];if(fn)fn(el.dataset,e.detail>0);
 });
 document.addEventListener('keydown',function(e){
   if($('#modal').hidden)return;
@@ -733,18 +771,6 @@ document.addEventListener('keydown',function(e){
 });
 document.addEventListener('change',function(e){
   var t=e.target;
-  if(t.id==='importFile'){
-    var file=t.files&&t.files[0];if(!file)return;
-    var rd=new FileReader();
-    rd.onload=function(){
-      try{var o=JSON.parse(rd.result);if(!validBackup(o))throw new Error('Invalid backup');
-        if(!confirm('현재 데이터를 백업 파일 내용으로 바꿉니다. 계속할까요?'))return;
-        S=normalize(o);save();render();toast('백업을 불러왔습니다');
-      }catch(err){toast('올바른 백업 파일이 아닙니다');}
-      t.value='';
-    };
-    rd.readAsText(file);return;
-  }
   if(t.dataset&&t.dataset.c==='repeat'){$('#repeatDays').hidden=t.value==='interval';$('#repeatInterval').hidden=t.value!=='interval';}
   if(t.dataset&&t.dataset.c==='planUnit'){document.getElementById('unitFields').innerHTML=unitFields(t.value,{});}
   if(t.dataset&&t.dataset.c==='planSubject'){var s=subj(t.value),u=t.form.querySelector('[name=unit]');if(s&&u&&u.value!==s.unit){u.value=s.unit;document.getElementById('unitFields').innerHTML=unitFields(s.unit,{});}}
