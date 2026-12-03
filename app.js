@@ -1090,7 +1090,7 @@ function positionComposer(){
   area.style.setProperty('--composer-width',viewport.width+'px');
   area.style.setProperty('--composer-height',viewport.height+'px');
 }
-function openSheet(title,body,onSubmit,onDelete,quick,afterSave,presentation){
+function openSheet(title,body,onSubmit,onDelete,afterSave,presentation){
   var m=$('#modal'),active=document.activeElement;
   clearPhoneCheck();
   sheetDel=onDelete||null;
@@ -1107,8 +1107,7 @@ function openSheet(title,body,onSubmit,onDelete,quick,afterSave,presentation){
   var confirmation=presentation&&presentation.confirmLabel;
   var cancel=confirmation?'<button type="button" class="btn" data-a="closeSheet">취소</button>':'';
   var fields=composer&&presentation.footerFields||'';
-  var extra=(onDelete?'<button type="button" class="btn danger" data-a="sheetDelete">삭제</button>':'')+
-    (quick?'<button type="submit" class="btn" data-next="true" aria-label="저장하고 다음" title="저장하고 다음"><span class="next-full">저장하고 다음</span><span class="next-short" aria-hidden="true">다음</span></button>':'');
+  var extra=onDelete?'<button type="button" class="btn danger" data-a="sheetDelete">삭제</button>':'';
   var foot=onSubmit&&(!composer||extra||fields)?'<div class="sheet-foot">'+fields+cancel+extra+
     (composer?'':'<button type="submit" class="btn '+(confirmation&&presentation.destructive?'danger':'primary')+'">'+(confirmation||'저장')+'</button>')+'</div>':'';
   m.innerHTML='<div class="sheet-bg'+(enter?' sheet-bg-enter':'')+'" data-a="closeSheet"></div>'+
@@ -1131,18 +1130,16 @@ function openSheet(title,body,onSubmit,onDelete,quick,afterSave,presentation){
   form.addEventListener('submit',function(e){
     e.preventDefault();if(!onSubmit||m.classList.contains('sheet-closing'))return;
     $('#formError').hidden=true;
-    var next=!!(quick&&e.submitter&&e.submitter.dataset.next);
     var animateSave=pointerSave;
     pointerSave=false;
     var result=onSubmit(new FormData(e.target));
     if(result===false)return;
-    if(!next&&!afterSave){
+    if(!afterSave){
       var current=document.activeElement;
       closeSheet(calendar?animateSave:current&&!current.matches(':focus-visible'));
     }
     save();render();
-    if(next)quick(result);
-    else if(afterSave)afterSave(result);
+    if(afterSave)afterSave(result);
   });
 }
 function openFocusStopwatch(pointer,trigger){
@@ -1153,7 +1150,7 @@ function openFocusStopwatch(pointer,trigger){
       '<p id="focusSwitchNote" class="note" hidden>시작하면 진행 중인 과목 타이머를 저장해요.</p>'+
       '<div class="sheet-foot"><button id="focusToggle" class="btn primary" type="button" data-a="focusToggle">시작</button>'+
       '<button id="focusFinish" class="btn" type="button" data-a="timerStop" data-focus="true" hidden>종료하고 저장</button></div></section>',
-    null,null,null,null,{pointer:pointer,trigger:trigger});
+    null,null,null,{pointer:pointer,trigger:trigger});
   renderFocusPanel();
 }
 function renderFocusPanel(){
@@ -1512,7 +1509,7 @@ function itemForm(type,item,presentation){
     if(fd.get('remindAt'))o.remindAt=fd.get('remindAt');else delete o.remindAt;
     if(!item)S.items.push(o);
     if(composer&&ui.tab==='subjects'&&!ui.studyManage){if(dayDate)dayDate=date;ui.planDate=date;}
-  },item?function(){removeEntry(type,item.id);}:null,null,null,presentation);
+  },item?function(){removeEntry(type,item.id);}:null,null,presentation);
 }
 function unitOptions(selected){
   var keys=Object.keys(UNITS).concat(S.customUnits.map(function(unit){return unit.id;}));
@@ -1580,11 +1577,8 @@ function planForm(plan,options){
       ui.planDate=o.date;
       if(dayDate)dayDate=o.date;
     }
-    return o;
-  },plan?function(){removeEntry('plan',plan.id);}:null,plan?null:function(saved){
-    planForm(null,{subjectId:saved.subjectId,date:addDays(planEnd(saved),1),unit:saved.unit});
-    toast('계획을 저장했습니다.');
-  },null,{composer:true,pointer:options.pointer,trigger:options.trigger,footerFields:footerFields});
+  },plan?function(){removeEntry('plan',plan.id);}:null,null,
+  {composer:true,pointer:options.pointer,trigger:options.trigger,footerFields:footerFields});
 }
 function subjectForm(s,categoryId,planOptions){
   var o=s||{name:'',categoryId:categoryId||(studyCategories()[0]||{}).id,unit:'lecture',total:''};
@@ -1617,7 +1611,7 @@ function subjectForm(s,categoryId,planOptions){
     S.sessions=S.sessions.filter(function(x){return x.subjectId!==s.id;});
     if(S.timer&&S.timer.subjectId===s.id)S.timer=null;
     ui.subjectId=null;
-  }:null,null,planOptions?function(saved){planOptions.subjectId=saved.id;planForm(null,planOptions);}:null,
+  }:null,planOptions?function(saved){planOptions.subjectId=saved.id;planForm(null,planOptions);}:null,
   planOptions&&planOptions.pointer!==undefined?{pointer:planOptions.pointer,trigger:planOptions.trigger}:null);
   readColor=bindSubjectPalette($('#modal form'));
 }
@@ -1789,7 +1783,7 @@ function showEntryDelete(kind,id,pointer,trigger){
   openSheet(label+' 삭제','<p class="entry-delete-copy"><strong>'+esc(title)+'</strong> 항목을 삭제할까요?</p>'+(detail?'<p class="note">'+detail+'</p>':''),function(){
     if(!byId(kind==='plan'?S.plans:S.items,id))return formError('이미 삭제된 항목이에요.');
     removeEntry(kind,id);
-  },null,null,function(){closeSheet(pointer);toast(label+'을 삭제했어요.');},
+  },null,function(){closeSheet(pointer);toast(label+'을 삭제했어요.');},
   {pointer:pointer,trigger:trigger,confirmLabel:'삭제하기',destructive:true});
 }
 function focusPlanDay(){var button=$('.plan-month-grid .plan-day[aria-pressed="true"]');if(button)button.focus({preventScroll:true});}
@@ -1809,7 +1803,7 @@ function showPlanMenu(id,pointer,trigger){
     {mark:'trash',label:'삭제',action:'deleteEntry'}].map(function(option){
     return '<button type="button"'+(option.mark==='trash'?' class="menu-danger"':'')+' data-a="'+option.action+'" data-mode="'+option.mark+'" data-kind="plan" data-id="'+esc(id)+'"><span class="section-mark">'+icon(option.mark)+'</span><span><b>'+option.label+'</b></span>'+icon('right')+'</button>';
   }).join('');
-  openSheet(esc(subject.name+' · '+planLabel(plan)),'<div class="menu">'+menu+'</div>',null,null,null,null,{pointer:pointer,trigger:trigger});
+  openSheet(esc(subject.name+' · '+planLabel(plan)),'<div class="menu">'+menu+'</div>',null,null,null,{pointer:pointer,trigger:trigger});
 }
 function startPlanTransfer(id,mode,pointer){
   if(!dayDate||!byId(S.plans,id)){closeSheet(pointer);toast('이 계획을 찾을 수 없어요.');return;}
@@ -1842,7 +1836,7 @@ function previewPlanTransfer(date,pointer,trigger){
     if(end===date)delete target.endDate;else target.endDate=end;
     if(copy)S.plans.push(target);
     ui.planTransfer=null;ui.planDate=date;
-  },null,null,function(){
+  },null,function(){
     closeSheet();openDay(date,pointer,origin);toast(copy?'계획을 복제했어요.':'계획을 옮겼어요.');
   },{pointer:pointer,trigger:trigger,confirmLabel:copy?'복제하기':'옮기기'});
 }
@@ -1866,7 +1860,7 @@ function openCalendarAdd(date,endDate,pointer,trigger){
     return '<button type="button" data-a="addCalendarEntry" data-kind="'+option.kind+'" data-date="'+esc(date)+'"'+
       (endDate?' data-end-date="'+esc(endDate)+'"':'')+'><span class="section-mark">'+icon(option.mark)+'</span><span><b>'+option.title+'</b></span>'+icon('right')+'</button>';
   }).join('');
-  openSheet('일정 추가',scheduleDateChip({date:date,endDate:endDate})+'<div class="menu">'+options+'</div>',null,null,null,null,{pointer:pointer,trigger:trigger});
+  openSheet('일정 추가',scheduleDateChip({date:date,endDate:endDate})+'<div class="menu">'+options+'</div>',null,null,null,{pointer:pointer,trigger:trigger});
 }
 var A={
   tab:function(d,pointer){

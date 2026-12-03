@@ -404,7 +404,6 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .composer-option .note { margin-top: 5px; }
 .schedule-composer .sheet-foot { align-items: center; justify-content: space-between; margin-top: 12px; }
 .schedule-composer .sheet-foot .btn { flex: none; min-height: 44px; padding-inline: 9px; font-size: .8125rem; }
-.next-short { display: none; }
 .plan-composer-entry input { padding-inline: 10px; background: var(--surface); }
 .plan-composer-fields { flex: 1; display: grid; grid-template-columns: minmax(0,.85fr) minmax(0,1.15fr); min-width: 0; gap: 7px; }
 .plan-composer-select { position: relative; min-width: 0; }
@@ -800,10 +799,6 @@ body.timing #toast { bottom: calc(var(--tab-h) + var(--tab-bottom) + 77px); }
   .calendar-head .tab-title { font-size: clamp(1.32rem, 6.8vw, 1.55rem); }
   .calendar-head .new-item { padding-inline: 8px; font-size: .8125rem; }
   .calendar-head .new-item svg { width: 16px; height: 16px; }
-}
-@media (max-width: 380px) {
-  .schedule-composer .next-full { display: none; }
-  .schedule-composer .next-short { display: inline; }
 }
 @media (max-width: 360px) {
   .calendar-head .new-item svg { display: none; }
