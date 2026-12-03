@@ -1093,10 +1093,12 @@ function closeSheet(pointer){
   m.classList.add('sheet-closing');
   var backdrop=m.querySelector('.sheet-bg'),start=window.getComputedStyle(sheet);
   var composer=sheet.classList.contains('schedule-composer');
-  var calendar=sheet.classList.contains('calendar-sheet'),duration=calendar?195:160;
+  var editing=sheet.classList.contains('editing-composer'),calendar=sheet.classList.contains('calendar-sheet');
+  var duration=editing?175:calendar?195:160;
+  var exitTransform=composer?(editing?'scale(.99)':'scale(.98)'):'translateY('+(calendar?27:24)+'px)';
   coverDay(false,true);
   var exit=animateUi(sheet,[
-    {transform:start.transform,opacity:start.opacity},{transform:composer?'scale(.98)':'translateY('+(calendar?27:24)+'px)',opacity:calendar||composer?0:.78}
+    {transform:start.transform,opacity:start.opacity},{transform:exitTransform,opacity:calendar||composer?0:.78}
   ],duration,{fill:'forwards'});
   animateUi(backdrop,[{opacity:window.getComputedStyle(backdrop).opacity},{opacity:0}],duration,{fill:'forwards'});
   sheet.classList.remove('sheet-enter');
@@ -1122,7 +1124,7 @@ function openSheet(title,body,onSubmit,onDelete,afterSave,presentation){
   clearPhoneCheck();
   sheetDel=onDelete||null;
   var composer=presentation&&presentation.composer;
-  var pickerPanels=composer&&presentation.pickerPanels;
+  var pickerPanels=composer&&presentation.pickerPanels,editing=composer&&onDelete;
   var pointer=presentation&&presentation.pointer!==undefined?presentation.pointer:!(active&&active.matches(':focus-visible'));
   var animate=pointer&&!prefersReducedMotion();
   var enter=m.hidden&&animate,composerEnter=composer&&animate&&!m.querySelector('.schedule-composer');
@@ -1141,17 +1143,17 @@ function openSheet(title,body,onSubmit,onDelete,afterSave,presentation){
     (onSubmit?'<div id="formError" class="form-error" tabindex="-1" hidden></div>':'')+
     foot;
   m.innerHTML='<div class="sheet-bg'+(enter?' sheet-bg-enter':'')+'" data-a="closeSheet"></div>'+
-    (composer?'<div class="composer-area">':'')+'<form class="sheet'+(composer?' schedule-composer':'')+(pickerPanels?' plan-compose':'')+
+    (composer?'<div class="composer-area">':'')+'<form class="sheet'+(composer?' schedule-composer':'')+(editing?' editing-composer':'')+(pickerPanels?' plan-compose':'')+
     (calendar?' calendar-sheet':'')+(enter||composerEnter?' sheet-enter':'')+'" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" novalidate>'+
     (pickerPanels?pickerPanels+'<div class="composer-card">'+content+'</div>':content)+'</form>'+(composer?'</div>':'');
   m.hidden=false;
   syncModalAccess();
   var form=m.querySelector('form');
-  var pointerSave=false;
-  if(calendar){
+  var pointerSave=false,trackPointer=calendar||editing;
+  if(trackPointer){
     form.addEventListener('click',function(e){
       var button=e.target.closest('button[type="submit"]');
-      if(button)pointerSave=e.detail>0;
+      if(button)pointerSave=e.detail>0||e.pointerType==='touch';
     });
   }
   if(composer){
@@ -1170,7 +1172,7 @@ function openSheet(title,body,onSubmit,onDelete,afterSave,presentation){
     if(result===false)return;
     if(!afterSave){
       var current=document.activeElement;
-      closeSheet(calendar?animateSave:current&&!current.matches(':focus-visible'));
+      closeSheet(trackPointer?animateSave:current&&!current.matches(':focus-visible'));
     }
     save();render();
     if(afterSave)afterSave(result);
@@ -1490,18 +1492,49 @@ function composerTool(option){
   return '<button type="button" class="composer-tool'+(option.date?' composer-date':'')+(option.active?' has-value':'')+'" data-a="composerOption" data-field="'+option.id+'" aria-label="'+esc(composerToolLabel(option.label,option.text))+'" title="'+option.label+'" aria-controls="composer-option-'+option.id+'" aria-expanded="false">'+icon(option.mark)+(option.text?'<span>'+esc(option.text)+'</span>':'')+'</button>';
 }
 function composerPanels(options){
-  return options.map(function(option){return '<div class="composer-option" id="composer-option-'+option.id+'" hidden>'+option.body+'</div>';}).join('');
+  return options.map(function(option){
+    return '<div class="composer-disclosure" id="composer-option-'+option.id+'" hidden inert><div class="composer-option">'+option.body+'</div></div>';
+  }).join('');
 }
 function composerFields(input,label,options,saveLabel,date){
   return '<div class="composer-entry">'+input+composerClose()+'</div>'+
     '<div class="composer-tools" role="group" aria-label="'+label+'">'+(date||'')+options.map(composerTool).join('')+composerSave(saveLabel)+'</div>'+composerPanels(options);
 }
-function showComposerOption(active,expanded){
-  Array.prototype.forEach.call(active.form.querySelectorAll('.composer-tool'),function(button){
-    var visible=expanded!==false&&button===active;
-    button.setAttribute('aria-expanded',String(visible));
-    document.getElementById(button.getAttribute('aria-controls')).hidden=!visible;
-  });
+function showComposerOption(active,expanded,pointer){
+  var form=active.form,button=form.querySelector('.composer-tool[aria-expanded="true"]');
+  var current=form.querySelector('.composer-disclosure:not([hidden])');
+  var next=expanded===false?null:document.getElementById(active.getAttribute('aria-controls'));
+  var motion=pointer&&form.classList.contains('editing-composer')&&form.animate&&!prefersReducedMotion();
+  var from=motion&&current?current.offsetHeight:0;
+  var opacity=next ? .55 : 1;
+  if(motion&&current&&current===next)opacity=window.getComputedStyle(current).opacity;
+  if(button)button.setAttribute('aria-expanded','false');
+  if(current){
+    clearPanelMotion(current);
+    current.classList.remove('disclosure-moving');
+    if(current!==next){
+      if(pointer&&current.contains(document.activeElement)&&composerInputFocused(form)){
+        form.querySelector('.composer-entry input').focus({preventScroll:true});
+      }
+      current.inert=true;
+      if(next||!motion)current.hidden=true;
+    }
+  }
+  if(next){
+    active.setAttribute('aria-expanded','true');
+    next.inert=false;next.hidden=false;
+  }
+  var panel=next||current;
+  if(!panel||!motion)return;
+  var height=next?panel.offsetHeight:0;
+  panel.classList.add('disclosure-moving');
+  var animation=animateUi(panel,[{height:from+'px',opacity:opacity},{height:height+'px',opacity:next?1:0}],
+    next?185:145,{fill:'both'});
+  animation.onfinish=function(){
+    if(panel.inert)panel.hidden=true;
+    panel.classList.remove('disclosure-moving');
+    animation.cancel();
+  };
 }
 function updateComposerTool(form,field,value,fallback,mark){
   var button=form.querySelector('.composer-tool[data-field="'+field+'"]');
@@ -1682,12 +1715,12 @@ function pickerFrame(panel){
   var style=window.getComputedStyle(panel);
   return {opacity:style.opacity,transform:style.transform};
 }
-function clearPickerMotion(panel){
+function clearPanelMotion(panel){
   if(panel.getAnimations)panel.getAnimations().forEach(function(animation){animation.cancel();});
 }
 function hidePlanPicker(panel,motion){
   var frame=motion?pickerFrame(panel):null;
-  clearPickerMotion(panel);
+  clearPanelMotion(panel);
   panel.inert=true;
   var exit=motion&&animateUi(panel,[frame,{opacity:0,transform:'translateY(5px) scale(.99)'}],140,{fill:'forwards'});
   if(exit)exit.onfinish=function(){if(panel.inert)panel.hidden=true;};
@@ -1721,7 +1754,7 @@ function openPlanPicker(button,focus,motion){
     if(other!==panel)hidePlanPicker(other);
   });
   var frame=panel.hidden?{opacity:0,transform:'translateY(7px) scale(.985)'}:pickerFrame(panel);
-  clearPickerMotion(panel);
+  clearPanelMotion(panel);
   panel.hidden=false;
   panel.inert=false;
   button.setAttribute('aria-expanded','true');
@@ -2162,7 +2195,7 @@ var A={
   quickAddTodo:function(d,pointer,trigger){itemForm('todo',null,{composer:true,pointer:pointer,trigger:trigger});},
   composerOption:function(d,pointer,trigger){
     if(pointer&&!composerInputFocused(trigger.form))trigger.focus({preventScroll:true});
-    showComposerOption(trigger,trigger.getAttribute('aria-expanded')!=='true');
+    showComposerOption(trigger,trigger.getAttribute('aria-expanded')!=='true',pointer);
   },
   togglePlanPicker:function(d,pointer,trigger){
     if(trigger.getAttribute('aria-expanded')==='true')closePlanPicker(trigger.form,pointer);
@@ -2432,7 +2465,7 @@ document.addEventListener('keydown',function(e){
     return;
   }
   if(e.key!=='Tab')return;
-  var controls=Array.prototype.filter.call(modal.querySelectorAll('button,input,select,[tabindex="0"]'),function(el){return !el.disabled&&el.tabIndex>=0&&el.getClientRects().length;});
+  var controls=Array.prototype.filter.call(modal.querySelectorAll('button,input,select,[tabindex="0"]'),function(el){return !el.disabled&&el.tabIndex>=0&&!el.closest('[inert]')&&el.getClientRects().length;});
   var first=controls[0],last=controls[controls.length-1];
   var focused=document.activeElement;
   if(e.shiftKey&&(focused===first||controls.indexOf(focused)<0)){e.preventDefault();last.focus();}
