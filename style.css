@@ -697,15 +697,19 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .plan-month-outgoing { position: absolute; inset: 0 0 auto; background: white; pointer-events: none; }
 .plan-weekdays, .plan-week, .plan-bands { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .plan-weekdays { padding: 6px 0 13px; color: var(--sub); font-weight: 650; text-align: center; font-size: .8125rem; }
+.plan-calendar [data-weekday="0"] { --weekend-color: var(--danger); --weekend-muted: #a45060; --weekend-soft: var(--danger-soft); }
+.plan-calendar [data-weekday="6"] { --weekend-color: var(--accent-ink); --weekend-muted: #576baa; }
+.plan-weekdays > span, .plan-day-number { color: var(--weekend-color, inherit); }
 .plan-week { position: relative; min-height: calc(var(--plan-date-height) + 9px + var(--plan-lanes) * (var(--plan-label-height) + 3px)); }
 .plan-day { position: relative; display: grid; align-content: start; min-width: 0; padding: 0 2px; border-radius: 9px; font-size: .875rem; font-weight: 520; user-select: none; -webkit-touch-callout: none; }
 .plan-day:focus-visible { outline-offset: -2px; z-index: 1; }
 .plan-day-number { display: grid; place-items: center; height: var(--plan-date-height); border-radius: 9px; font-variant-numeric: tabular-nums; transition: background-color 115ms var(--ease-out), color 115ms var(--ease-out), transform 140ms var(--ease-out); }
 .plan-day:active:not(:focus-visible) .plan-day-number { transform: scale(.955); }
 .plan-day.outside { color: #6d788d; }
+.plan-day.outside .plan-day-number { color: var(--weekend-muted, inherit); }
 .plan-day[aria-current="date"] .plan-day-number { box-shadow: inset 0 0 0 1px #a4b6f6; }
-.plan-day.drag-mark .plan-day-number { background: var(--accent-soft); color: var(--accent-ink); }
-.plan-day[aria-pressed="true"] .plan-day-number { background: var(--accent-ink); color: white; box-shadow: none; }
+.plan-day.drag-mark .plan-day-number { background: var(--weekend-soft, var(--accent-soft)); color: var(--weekend-color, var(--accent-ink)); }
+.plan-day[aria-pressed="true"] .plan-day-number { background: var(--weekend-color, var(--accent-ink)); color: white; box-shadow: none; }
 .plan-overflow { position: absolute; top: calc(var(--plan-date-height) - 11px); right: 2px; padding-inline: 2px; border-radius: 4px; background: white; color: var(--accent-ink); font-size: .625rem; font-weight: 750; line-height: 1.2; }
 .plan-bands { position: absolute; inset: calc(var(--plan-date-height) + 3px) 0 auto; grid-auto-rows: var(--plan-label-height); row-gap: 3px; pointer-events: none; }
 .plan-band {

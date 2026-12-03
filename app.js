@@ -671,7 +671,7 @@ function calendarWeek(days,entries,month,td){
     var count=counts[i],label=d.getFullYear()+'년 '+dateLabel(date);
     if(count.plan)label+=', 학습 계획 '+count.plan+'개';
     if(count.todo)label+=', 생활 계획 '+count.todo+'개';
-    return '<button class="'+classes+'" data-a="planDay" data-date="'+date+'" aria-label="'+label+'" aria-haspopup="dialog" aria-pressed="'+selected+'"'+(date===td?' aria-current="date"':'')+'><span class="plan-day-number">'+d.getDate()+'</span>'+(count.hidden?'<span class="plan-overflow" aria-hidden="true">+'+count.hidden+'</span>':'')+'</button>';
+    return '<button class="'+classes+'" data-a="planDay" data-date="'+date+'" data-weekday="'+d.getDay()+'" aria-label="'+label+'" aria-haspopup="dialog" aria-pressed="'+selected+'"'+(date===td?' aria-current="date"':'')+'><span class="plan-day-number">'+d.getDate()+'</span>'+(count.hidden?'<span class="plan-overflow" aria-hidden="true">+'+count.hidden+'</span>':'')+'</button>';
   }).join('');
   return '<div class="plan-week" style="--plan-lanes:'+lanes.length+'">'+buttons+(bands.length?'<div class="plan-bands" aria-hidden="true">'+bands.join('')+'</div>':'')+'</div>';
 }
@@ -705,7 +705,7 @@ function viewPlanCalendar(){
   var cursor=addDays(first,-((d.getDay()-firstWeekday()+7)%7));
   var gridEnd=addDays(last,(firstWeekday()+6-parseYmd(last).getDay()+7)%7);
   var entries=calendarEntries(cursor,gridEnd);
-  var headings=weekdays().map(function(i){return '<span>'+WD[i]+'</span>';}).join('');
+  var headings=weekdays().map(function(i){return '<span data-weekday="'+i+'">'+WD[i]+'</span>';}).join('');
   var weeks='';
   while(cursor<=gridEnd){
     var days=[];
