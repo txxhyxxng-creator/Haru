@@ -1121,6 +1121,7 @@ function openSheet(title,body,onSubmit,onDelete,afterSave,presentation){
   clearPhoneCheck();
   sheetDel=onDelete||null;
   var composer=presentation&&presentation.composer;
+  var pickerPanels=composer&&presentation.pickerPanels;
   var pointer=presentation&&presentation.pointer!==undefined?presentation.pointer:!(active&&active.matches(':focus-visible'));
   var animate=pointer&&!prefersReducedMotion();
   var enter=m.hidden&&animate,composerEnter=composer&&animate&&!m.querySelector('.schedule-composer');
@@ -1133,13 +1134,15 @@ function openSheet(title,body,onSubmit,onDelete,afterSave,presentation){
   var confirmation=presentation&&presentation.confirmLabel;
   var cancel=confirmation?'<button type="button" class="btn" data-a="closeSheet">취소</button>':'';
   var extra=onDelete?'<button type="button" class="btn danger" data-a="sheetDelete">삭제</button>':'';
-  var foot=onSubmit&&(!composer||extra)?'<div class="sheet-foot">'+cancel+extra+
-    (composer?'':'<button type="submit" class="btn '+(confirmation&&presentation.destructive?'danger':'primary')+'">'+(confirmation||'저장')+'</button>')+'</div>':'';
-  m.innerHTML='<div class="sheet-bg'+(enter?' sheet-bg-enter':'')+'" data-a="closeSheet"></div>'+
-    (composer?'<div class="composer-area">':'')+'<form class="sheet'+(composer?' schedule-composer':'')+(calendar?' calendar-sheet':'')+(enter||composerEnter?' sheet-enter':'')+'" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" novalidate>'+
-    (composer?heading:'<div class="sheet-head">'+heading+close+'</div>')+body+
+  var foot=onSubmit&&!composer?'<div class="sheet-foot">'+cancel+extra+
+    '<button type="submit" class="btn '+(confirmation&&presentation.destructive?'danger':'primary')+'">'+(confirmation||'저장')+'</button></div>':'';
+  var content=(composer?heading:'<div class="sheet-head">'+heading+close+'</div>')+body+
     (onSubmit?'<div id="formError" class="form-error" tabindex="-1" hidden></div>':'')+
-    foot+'</form>'+(composer?'</div>':'');
+    foot;
+  m.innerHTML='<div class="sheet-bg'+(enter?' sheet-bg-enter':'')+'" data-a="closeSheet"></div>'+
+    (composer?'<div class="composer-area">':'')+'<form class="sheet'+(composer?' schedule-composer':'')+(pickerPanels?' plan-compose':'')+
+    (calendar?' calendar-sheet':'')+(enter||composerEnter?' sheet-enter':'')+'" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" novalidate>'+
+    (pickerPanels?pickerPanels+'<div class="composer-card">'+content+'</div>':content)+'</form>'+(composer?'</div>':'');
   m.hidden=false;
   syncModalAccess();
   var form=m.querySelector('form');
@@ -1457,9 +1460,13 @@ function reminderHint(){
   if(!pushKey())return '<div class="note">카카오톡 알림톡은 준비 중이에요. 알림 시간은 미리 저장할 수 있어요.</div>';
   return push.enabled?'':'<div class="note">알림을 받으려면 설정에서 이 기기의 푸시 알림을 켜세요.</div>';
 }
-function scheduleDateChip(item){
-  var text=planEnd(item)===item.date?dateLabel(item.date):planDates(item);
-  return '<div class="plan-form-date">'+icon('today')+'<span>'+esc(text)+'</span></div>';
+function scheduleDateChip(item,compact){
+  var end=planEnd(item),label=end===item.date?dateLabel(item.date):planDates(item),text=label;
+  if(compact&&end!==item.date)text=[item.date,end].map(function(value){
+    var date=parseYmd(value);
+    return (date.getMonth()+1)+'/'+date.getDate();
+  }).join(' ~ ');
+  return '<div class="plan-form-date"'+(text!==label?' title="'+esc(label)+'"':'')+'>'+icon('today')+'<span>'+esc(text)+'</span></div>';
 }
 function composerClose(){
   return '<button type="button" class="x" data-a="closeSheet" aria-label="닫기">'+icon('close')+'</button>';
@@ -1467,8 +1474,9 @@ function composerClose(){
 function composerSave(label){
   return '<button class="composer-save" type="submit" aria-label="'+label+'" title="'+label+'">'+icon('check')+'</button>';
 }
-function composerEditor(heading,input,saveLabel){
-  return '<div class="composer-heading">'+heading+composerClose()+'</div>'+
+function composerEditor(heading,input,saveLabel,canDelete){
+  var remove=canDelete?'<button type="button" class="x composer-delete" data-a="sheetDelete" aria-label="삭제" title="삭제">'+icon('trash')+'</button>':'';
+  return '<div class="composer-heading">'+heading+'<div class="composer-heading-actions">'+remove+composerClose()+'</div></div>'+
     '<div class="composer-entry composer-editor-entry">'+input+composerSave(saveLabel)+'</div>';
 }
 function composerToolLabel(label,text){
@@ -1567,7 +1575,7 @@ function itemEditor(item,isR,ranged){
       active:!!item.color,body:blockColorField(item.color)}];
   }
   var input='<input name="title" maxlength="60" autocomplete="off" enterkeyhint="done" aria-label="'+(isR?'루틴 제목':'계획 제목')+'" value="'+esc(item.title)+'" placeholder="'+(isR?'루틴을 입력하세요':'계획을 입력하세요')+'">';
-  return composerEditor(ranged?scheduleDateChip(item):composerTool(dateOption),input,'저장')+
+  return composerEditor(ranged?scheduleDateChip(item,true):composerTool(dateOption),input,'저장',true)+
     composerPanels(ranged?options:[dateOption].concat(options))+
     '<div class="composer-tools item-edit-tools" role="group" aria-label="'+(isR?'루틴 설정':'생활 계획 설정')+'">'+options.map(composerTool).join('')+'</div>';
 }
@@ -1645,14 +1653,16 @@ function syncUnitFields(form){
 }
 function planPicker(field,label,value,name,groups){
   var id='plan-picker-'+field;
-  var button='<input type="hidden" name="'+field+'" value="'+esc(value)+'"><button type="button" class="plan-picker-trigger" data-a="togglePlanPicker" data-field="'+field+'" aria-label="'+esc(label+' '+name)+'" aria-haspopup="listbox" aria-expanded="false" aria-controls="'+id+'"><span>'+esc(name)+'</span>'+icon('down')+'</button>';
+  var button='<input type="hidden" name="'+field+'" value="'+esc(value)+'"><button type="button" class="plan-picker-trigger" data-a="togglePlanPicker" data-field="'+field+'" aria-label="'+esc(label+' '+name)+'" aria-haspopup="listbox" aria-expanded="false" aria-controls="'+id+'">'+
+    '<span class="plan-picker-mark">'+icon(field==='subjectId'?'subjects':'layers')+'</span>'+
+    '<span class="plan-picker-value"><small>'+label+'</small><strong>'+esc(name)+'</strong></span>'+icon('down')+'</button>';
   var choices=groups.map(function(group){
     var options=group.options.map(function(option){
       return '<button type="button" class="plan-picker-option" role="option" tabindex="-1" aria-selected="'+(option.id===value)+'" data-a="choosePlanOption" data-value="'+esc(option.id)+'"><span>'+esc(option.name)+'</span>'+icon('check')+'</button>';
     }).join('');
     return group.name?'<div class="plan-picker-group" role="group" aria-label="'+esc(group.name)+'"><div class="plan-picker-caption" aria-hidden="true">'+esc(group.name)+'</div>'+options+'</div>':options;
   }).join('');
-  return {button:button,panel:'<div class="plan-picker-panel" id="'+id+'" data-field="'+field+'" role="listbox" aria-label="'+label+'" hidden>'+choices+'</div>'};
+  return {button:button,panel:'<div class="plan-picker-panel" id="'+id+'" data-field="'+field+'" role="listbox" aria-label="'+label+'" hidden inert>'+choices+'</div>'};
 }
 function planPickerButton(form,field){
   return form.querySelector('.plan-picker-trigger[data-field="'+field+'"]');
@@ -1660,29 +1670,60 @@ function planPickerButton(form,field){
 function planPickerPanel(button){
   return document.getElementById(button.getAttribute('aria-controls'));
 }
-function closePlanPicker(form){
+function pickerFrame(panel){
+  var style=window.getComputedStyle(panel);
+  return {opacity:style.opacity,transform:style.transform};
+}
+function clearPickerMotion(panel){
+  if(panel.getAnimations)panel.getAnimations().forEach(function(animation){animation.cancel();});
+}
+function hidePlanPicker(panel,motion){
+  var frame=motion?pickerFrame(panel):null;
+  clearPickerMotion(panel);
+  panel.inert=true;
+  var exit=motion&&animateUi(panel,[frame,{opacity:0,transform:'translateY(5px) scale(.99)'}],140,{fill:'forwards'});
+  if(exit)exit.onfinish=function(){if(panel.inert)panel.hidden=true;};
+  else panel.hidden=true;
+}
+function closePlanPicker(form,motion){
   var button=form.querySelector('.plan-picker-trigger[aria-expanded="true"]');
   if(!button)return null;
   button.setAttribute('aria-expanded','false');
-  planPickerPanel(button).hidden=true;
+  hidePlanPicker(planPickerPanel(button),motion);
   return button;
 }
-function focusPlanOption(panel,option,focus){
+function focusPlanOption(panel,option,focus,opening){
   var previous=panel.querySelector('[tabindex="0"]');
   if(previous)previous.tabIndex=-1;
   option.tabIndex=0;
   var start=option.offsetTop,end=start+option.offsetHeight;
-  if(start<panel.scrollTop)panel.scrollTop=start;
+  if(opening){
+    var group=option.closest('.plan-picker-group'),groupTop=group?group.offsetTop:start;
+    var top=end-groupTop<=panel.clientHeight-4?groupTop:start;
+    panel.scrollTop=end>panel.clientHeight?Math.max(0,top-4):0;
+  }else if(start<panel.scrollTop)panel.scrollTop=start;
   else if(end>panel.scrollTop+panel.clientHeight)panel.scrollTop=end-panel.clientHeight;
   if(focus)option.focus({preventScroll:true});
 }
-function openPlanPicker(button,focus){
+function openPlanPicker(button,focus,motion){
   closePlanPicker(button.form);
   var panel=planPickerPanel(button),option=panel.querySelector('[aria-selected="true"]')||panel.querySelector('[role="option"]');
   if(!option)return;
+  Array.prototype.forEach.call(button.form.querySelectorAll('.plan-picker-panel:not([hidden])'),function(other){
+    if(other!==panel)hidePlanPicker(other);
+  });
+  var frame=panel.hidden?{opacity:0,transform:'translateY(7px) scale(.985)'}:pickerFrame(panel);
+  clearPickerMotion(panel);
   panel.hidden=false;
+  panel.inert=false;
   button.setAttribute('aria-expanded','true');
-  focusPlanOption(panel,option,focus);
+  var card=button.closest('.composer-card');
+  if(card.scrollHeight>card.clientHeight){
+    var clipped=button.getBoundingClientRect().bottom-card.getBoundingClientRect().bottom;
+    if(clipped>0)card.scrollTop+=clipped+5;
+  }
+  if(motion)animateUi(panel,[frame,{opacity:1,transform:'none'}],185);
+  focusPlanOption(panel,option,focus,true);
 }
 function setPlanPickerValue(form,field,value){
   var button=planPickerButton(form,field),panel=planPickerPanel(button);
@@ -1692,7 +1733,7 @@ function setPlanPickerValue(form,field,value){
     if(active){
       var name=option.querySelector('span').textContent;
       form.elements[field].value=value;
-      button.querySelector('span').textContent=name;
+      button.querySelector('.plan-picker-value strong').textContent=name;
       button.setAttribute('aria-label',panel.getAttribute('aria-label')+' '+name);
     }
   });
@@ -1744,8 +1785,7 @@ function planForm(plan,options){
   var subjectPicker=planPicker('subjectId','과목',s0.id,s0.name,groups);
   var unitPicker=planPicker('unit','단위',unitId,unitInfo(unitId).name,[{options:units}]);
   var input='<input name="content" maxlength="100" autocomplete="off" enterkeyhint="done" aria-label="진도 내용" value="'+esc(plan?planLabel(plan):'')+'" placeholder="'+esc(progressExample(unitId))+'">';
-  var body=composerEditor(scheduleDateChip(p),input,'저장')+
-    subjectPicker.panel+unitPicker.panel+
+  var body=composerEditor(scheduleDateChip(p,!!plan),input,'저장',!!plan)+
     '<div class="plan-composer-fields">'+subjectPicker.button+unitPicker.button+'</div>'+unitNameField();
   openSheet('진도 계획'+(plan?' 수정':' 추가'),body,function(fd){
     var o=plan?byId(S.plans,plan.id):{id:uid(),done:false,date:p.date};
@@ -1763,11 +1803,11 @@ function planForm(plan,options){
       if(dayDate)dayDate=o.date;
     }
   },plan?function(){removeEntry('plan',plan.id);}:null,null,
-  {composer:true,pointer:options.pointer,trigger:options.trigger});
+  {composer:true,pointer:options.pointer,trigger:options.trigger,pickerPanels:subjectPicker.panel+unitPicker.panel});
   var form=$('#modal form');
   form.addEventListener('keydown',planPickerKey);
   form.addEventListener('click',function(e){
-    if(!e.target.closest('.plan-picker-trigger,.plan-picker-panel'))closePlanPicker(form);
+    if(!e.target.closest('.plan-picker-trigger,.plan-picker-panel'))closePlanPicker(form,e.detail>0||e.pointerType==='touch');
   });
 }
 function subjectForm(s,categoryId,planOptions){
@@ -2117,8 +2157,8 @@ var A={
     showComposerOption(trigger,trigger.getAttribute('aria-expanded')!=='true');
   },
   togglePlanPicker:function(d,pointer,trigger){
-    if(trigger.getAttribute('aria-expanded')==='true')closePlanPicker(trigger.form);
-    else openPlanPicker(trigger,!pointer||!composerInputFocused(trigger.form));
+    if(trigger.getAttribute('aria-expanded')==='true')closePlanPicker(trigger.form,pointer);
+    else openPlanPicker(trigger,!pointer||!composerInputFocused(trigger.form),pointer);
   },
   choosePlanOption:function(d,pointer,option){
     var form=option.form,field=option.closest('.plan-picker-panel').dataset.field;
@@ -2128,7 +2168,7 @@ var A={
       var subject=subj(d.value);
       if(subject)setPlanPickerValue(form,'unit',currentPlanUnit(subject.unit));
     }
-    var trigger=closePlanPicker(form);
+    var trigger=closePlanPicker(form,pointer);
     syncUnitFields(form);
     if(field==='unit'&&d.value==='custom')form.elements.unitName.focus({preventScroll:true});
     else if(pointer)form.elements.content.focus({preventScroll:true});
@@ -2222,7 +2262,10 @@ var A={
     if(focusButton)$('#focusToggle').focus({preventScroll:true});
     toast(sec>=1?(focus?'집중 시간 ':'공부 시간 ')+fmtDur(sec)+' 기록':'타이머를 종료했습니다.');
   },
-  closeSheet:function(d,pointer){closeSheet(pointer);},
+  closeSheet:function(d,pointer,trigger){
+    if(trigger&&trigger.classList.contains('sheet-bg')&&closePlanPicker($('#modal form'),pointer))return;
+    closeSheet(pointer);
+  },
   closeDay:function(d,pointer){closeDay(pointer);},
   deleteEntry:function(d,pointer,trigger){showEntryDelete(d.kind,d.id,pointer,trigger);},
   sheetDelete:function(d,pointer){if(!sheetDel||!confirm('삭제할까요?'))return;sheetDel();closeSheet(pointer);save();render();},
