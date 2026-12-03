@@ -539,6 +539,10 @@ function studySec(filter){var t=0;S.sessions.forEach(function(x){if(filter(x))t+
 function isFocusTimer(){return !!(S.timer&&S.timer.kind==='focus');}
 function focusPaused(){return isFocusTimer()&&S.timer.runningSince===null;}
 function todayFocusSec(){var date=today();return studySec(function(x){return x.kind==='focus'&&x.date===date;});}
+function focusTimeLabel(date,recorded){
+  var active=isFocusTimer()&&ymd(new Date(S.timer.start))===date?timerElapsed():0;
+  return fmtDur(recorded+active);
+}
 function timerElapsed(){
   var timer=S.timer;
   if(!timer)return 0;
@@ -826,7 +830,10 @@ function viewStats(){
       '<div class="streak-rate"><span>최근 30일</span><strong>'+(rr===null?'–':rr+'%')+'</strong></div>'+
       '<div class="bar" aria-hidden="true"><i style="width:'+(rr||0)+'%"></i></div></article>';
   }).join('');
-  return '<div class="head"><h1 class="tab-title">통계</h1></div>'+
+  var focused=todayFocusSec();
+  return '<div class="head"><h1 class="tab-title">통계</h1>'+
+    '<button type="button" class="stats-focus" data-a="openFocus" aria-haspopup="dialog" title="집중 스톱워치 열기">'+icon('stopwatch')+
+      '<span class="stats-focus-copy"><span>오늘 집중</span><strong id="stats-focus-time" data-date="'+td+'" data-recorded="'+focused+'">'+focusTimeLabel(td,focused)+'</strong></span></button></div>'+
     '<div class="card"><div class="cap">최근 7일 평균 달성률</div><div class="big">'+(cnt?Math.round(sum/cnt*100)+'%':'–')+'</div><div class="bars">'+bars+'</div></div>'+
     panel((m+1)+'월 달성 현황','<div class="cal">'+cal+'</div>')+
     panel('루틴 연속 달성',rout?'<div class="streak-grid">'+rout+'</div>':'<div class="empty">등록된 루틴이 없습니다.</div>');
@@ -952,6 +959,16 @@ function renderTimer(){
     '<span class="tt" id="tt">'+fmtClock(timerElapsed())+'</span><button data-a="timerStop">종료</button>';
 }
 function updateTimerClocks(){
+  var summary=$('#stats-focus-time');
+  if(summary){
+    var date=today();
+    if(summary.dataset.date!==date){
+      summary.dataset.date=date;
+      summary.dataset.recorded=todayFocusSec();
+    }
+    var label=focusTimeLabel(date,Number(summary.dataset.recorded));
+    if(summary.textContent!==label)summary.textContent=label;
+  }
   var bar=$('#tt'),focus=$('#focusClock');
   if(!bar&&!focus)return;
   var time=fmtClock(timerElapsed());
@@ -1062,7 +1079,7 @@ function clearSheet(m){
     target=Array.prototype.find.call(buttons,function(button){return button.dataset.id===sheetTrigger.dataset.id;});
   }
   if(!target)target=$('#dayTitle');
-  if(!target&&wasFocus)target=$('.focus-entry')||$('#timerbar:not([hidden]) [data-a="openFocus"]')||$('#tabbar [aria-current="page"]');
+  if(!target&&wasFocus)target=$('.focus-entry')||$('.stats-focus')||$('#timerbar:not([hidden]) [data-a="openFocus"]')||$('#tabbar [aria-current="page"]');
   if(ui.planTransfer&&!dayDate)focusPlanTransfer();
   else if(target)target.focus({preventScroll:true});
   else if(ui.tab==='subjects'&&!ui.studyManage)focusPlanDay();

@@ -683,6 +683,11 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .plan-band.done { text-decoration: line-through; }
 .plan-form-date { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 10px; border-radius: 10px; color: var(--accent-ink); background: var(--accent-soft); font-size: .875rem; font-weight: 650; }
 .plan-form-date svg { width: 16px; height: 16px; }
+.stats-focus { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: 46px; padding: 5px 12px; border: 1px solid #dfe7fb; border-radius: 14px; color: var(--accent-ink); background: #f8faff; text-align: start; }
+.stats-focus > svg { flex: none; width: 20px; height: 20px; }
+.stats-focus-copy { display: grid; min-width: 0; line-height: 1.25; overflow-wrap: anywhere; }
+.stats-focus-copy > span { color: var(--sub); font-size: .75rem; font-weight: 650; }
+.stats-focus-copy > strong { font-size: .9375rem; font-variant-numeric: tabular-nums; }
 .bars { display: flex; align-items: flex-end; gap: 6px; height: 105px; margin-top: 10px; }
 .bars .b { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; color: var(--sub); font-size: .75rem; gap: 2px; }
 .bars .b i { display: block; width: 100%; max-width: 27px; background: var(--accent); border-radius: 5px 5px 2px 2px; min-height: 2px; }
@@ -813,6 +818,7 @@ body.timing #toast { bottom: calc(var(--tab-h) + var(--tab-bottom) + 77px); }
   .menu .menu-danger:hover, .btn.danger:hover { background: var(--danger-hover); }
   .plan-more:hover, .plan-transfer .link:hover { background: rgba(255,255,255,.76); }
   .focus-entry:not([data-state="running"]):hover { background: var(--accent-soft); }
+  .stats-focus:hover { background: var(--accent-soft); }
   .calendar-options button:not([aria-pressed="true"]):hover { background: var(--surface); }
   .plan-toolbar button:hover, .plan-day:not([aria-pressed="true"]):hover .plan-day-number { background: var(--surface); }
   .plan-toolbar .plan-add:hover { background: #dfe7ff; }
