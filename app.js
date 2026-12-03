@@ -561,7 +561,7 @@ function ddayText(date){var n=diffDays(date,today());return n>0?'D-'+n:(n===0?'D
 /* ---------- views ---------- */
 function rowHtml(x,opt){
   opt=opt||{};
-  var title,color,meta=[];
+  var title,color,routineMark,meta=[];
   if(x.kind==='plan'){
     var s=subj(x.ref.subjectId);
     color=s.color;
@@ -578,20 +578,24 @@ function rowHtml(x,opt){
       if(planEnd(x.ref)!==x.ref.date)meta.push(planDates(x.ref));
     }
     if(x.kind==='routine'){
+      routineMark=routineIconId(x.ref.routineIcon);
       var st=streak(x.ref);meta.push(repeatLabel(x.ref));
       if(st>0)meta.push(st+(dailyRoutine(x.ref)?'일':'회')+' 연속');
     }
   }
   var id=esc(x.ref.id),kind=x.kind;
+  var focusActive=isFocusTimer(),focusLabel=focusActive?'집중 스톱워치 열기':'집중 스톱워치 시작';
+  var focusButton=kind==='plan'&&!opt.noPlay?'<button type="button" class="play" data-a="planFocus" data-id="'+id+'" aria-label="'+focusLabel+'" title="'+focusLabel+'" aria-haspopup="dialog">'+icon(focusActive?'stopwatch':'play')+'</button>':'';
+  var routineIcon=routineMark&&routineMark!=='repeat'?'<span class="routine-row-icon" aria-hidden="true">'+icon(routineMark)+'</span>':'';
   return '<div class="swipe-row" data-item-id="'+id+'" data-kind="'+kind+'"'+(opt.date?' data-date="'+esc(opt.date)+'"':'')+'>'+
     '<div '+blockAttrs('row swipe-face'+(x.done?' done':''),color)+'>'+
     (opt.sort?'<button class="task-handle" data-a="sortTask" data-id="'+id+'" aria-label="'+esc(title)+' 순서 변경" aria-haspopup="dialog">'+icon('grip')+'</button>':'')+
     '<button type="button" class="chk" data-a="toggle" data-kind="'+x.kind+'" data-id="'+esc(x.ref.id)+'"'+(opt.date?' data-date="'+esc(opt.date)+'"':'')+' aria-label="'+esc(title)+' 완료" aria-pressed="'+x.done+'"></button>'+
     '<button class="row-body" data-a="edit" data-kind="'+x.kind+'" data-id="'+esc(x.ref.id)+'">'+
-      '<span class="row-title">'+esc(title)+'</span>'+
+      '<span class="row-title">'+routineIcon+esc(title)+'</span>'+
       (meta.length||x.ref.remindAt?'<span class="row-sub">'+esc(meta.join(' · '))+(x.ref.remindAt?' <span class="reminder">'+icon('bell')+' '+esc(x.ref.remindAt)+'</span>':'')+'</span>':'')+
     '</button>'+
-    (x.kind==='plan'&&!opt.noPlay?'<button class="play" data-a="timerStart" data-subject="'+esc(x.ref.subjectId)+'" aria-label="타이머 시작">'+icon('play')+'</button>':'')+
+    focusButton+
     (x.kind==='plan'&&opt.menu?'<button class="plan-more" data-a="planMenu" data-id="'+id+'" aria-label="'+esc(title)+' 더보기" aria-haspopup="dialog">'+icon('more')+'</button>':'')+
     '</div><button type="button" class="swipe-delete" data-a="deleteEntry" data-kind="'+kind+'" data-id="'+id+'" tabindex="-1" aria-hidden="true" aria-label="'+esc(title)+' 삭제">'+icon('trash')+'<span>삭제</span></button></div>';
 }
@@ -1052,7 +1056,12 @@ function clearSheet(m){
   clearPhoneCheck();
   m.hidden=true;m.innerHTML='';m.classList.remove('sheet-closing','sheet-over-day');sheetDel=null;
   syncModalAccess();
-  var target=sheetTrigger&&document.contains(sheetTrigger)?sheetTrigger:$('#dayTitle');
+  var target=sheetTrigger&&document.contains(sheetTrigger)?sheetTrigger:null;
+  if(!target&&wasFocus&&sheetTrigger&&sheetTrigger.dataset.a==='planFocus'){
+    var buttons=$(dayDate?'#day-modal':'#app').querySelectorAll('[data-a="planFocus"]');
+    target=Array.prototype.find.call(buttons,function(button){return button.dataset.id===sheetTrigger.dataset.id;});
+  }
+  if(!target)target=$('#dayTitle');
   if(!target&&wasFocus)target=$('.focus-entry')||$('#timerbar:not([hidden]) [data-a="openFocus"]')||$('#tabbar [aria-current="page"]');
   if(ui.planTransfer&&!dayDate)focusPlanTransfer();
   else if(target)target.focus({preventScroll:true});
@@ -2168,6 +2177,10 @@ var A={
   addDday:function(){ddayForm();},
   editDday:function(d){var x=byId(S.ddays,d.id);if(x)ddayForm(x);},
   openFocus:function(d,pointer,trigger){openFocusStopwatch(pointer,trigger);},
+  planFocus:function(d,pointer,trigger){
+    openFocusStopwatch(pointer,trigger);
+    if(!isFocusTimer())A.focusToggle();
+  },
   focusToggle:function(){
     var now=Date.now();
     if(!isFocusTimer()){

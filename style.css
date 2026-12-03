@@ -195,7 +195,10 @@ h2 button svg, .link svg { width: 16px; height: 16px; }
 .row.done .chk::after { content: ""; position: absolute; left: 19px; top: 15px; width: 5px; height: 9px; border: solid white; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .row-body { flex: 1; min-width: 0; min-height: 48px; padding: 4px 5px 4px 0; text-align: left; }
 .row-title { display: block; font-size: 1rem; font-weight: 625; overflow-wrap: anywhere; }
+.routine-row-icon { display: inline-flex; margin-inline-end: 6px; vertical-align: -.18em; color: var(--list-ink, var(--accent-ink)); }
+.routine-row-icon svg { width: 16px; height: 16px; }
 .row.done .row-title { color: var(--sub); text-decoration: line-through; }
+.row.done .routine-row-icon { color: inherit; }
 .row-sub { display: block; font-size: .875rem; color: var(--sub); overflow-wrap: anywhere; }
 .swipe-row { --swipe-action-width: 72px; position: relative; isolation: isolate; min-width: 0; overflow: hidden; border-radius: 14px; touch-action: pan-y; }
 .swipe-row + .swipe-row, .today-item-list { margin-top: 6px; }
