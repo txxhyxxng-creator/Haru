@@ -3,6 +3,8 @@
 var LS_KEY='planner_state_v1', OWNER_KEY='planner_owner_v1', WITHDRAWAL_KEY='planner_withdrawal_v1';
 var WD=['일','월','화','수','목','금','토'];
 var CALENDAR_VIEWS=[{id:'all',title:'전체 캘린더',mark:'layers'},{id:'study',title:'공부 캘린더',mark:'subjects'},{id:'life',title:'생활 캘린더',mark:'task'}];
+var ROUTINE_ICONS={repeat:'기본',walk:'산책',dumbbell:'운동',drop:'물',pill:'영양제',subjects:'독서',
+  sun:'아침',moon:'수면',leaf:'식물',broom:'청소',meal:'식사',clock:'시간'};
 var UNITS={lecture:{name:'인터넷 강의',suffix:'강',example:'예: 3~5강'},page:{name:'페이지',suffix:'p',example:'예: 20~35쪽'},chapter:{name:'단원',suffix:'단원',example:'예: 2단원 기본 개념'}};
 var LEGACY_UNITS={problem:{name:'문제 수',suffix:'문제'},round:{name:'회독 수',suffix:'회독'}};
 var BLOCK_COLORS={
@@ -106,6 +108,15 @@ var icons={
   settings:'<path d="M4 6h4m4 0h8M4 12h9m4 0h3M4 18h3m4 0h9"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
   task:'<rect x="5" y="5" width="14" height="14" rx="4"/><path d="m9 12 2 2 4-4"/>',
   repeat:'<path d="M4 10V8a3 3 0 0 1 3-3h12m-3-3 3 3-3 3m4 6v2a3 3 0 0 1-3 3H5m3-3-3 3 3 3"/>',
+  walk:'<circle cx="14" cy="4" r="1.5"/><path d="m7 12 3-3 3-1 2 3 3 1m-5-4-2 7 4 2 1 4m-5-6-4 6"/>',
+  dumbbell:'<rect x="3" y="7" width="4" height="10" rx="1"/><rect x="17" y="7" width="4" height="10" rx="1"/><path d="M7 12h10"/>',
+  drop:'<path d="M12 3c2.5 4 6.5 8 6.5 11a6.5 6.5 0 0 1-13 0c0-3 4-7 6.5-11Z"/><path d="M9 15a3 3 0 0 0 3 3"/>',
+  pill:'<path d="m5 12 7-7a5 5 0 0 1 7 7l-7 7a5 5 0 0 1-7-7Zm3.5-3.5 7 7"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+  moon:'<path d="M20 15A8.5 8.5 0 0 1 9 4a8.5 8.5 0 1 0 11 11Z"/><path d="M17 4v4m-2-2h4"/>',
+  leaf:'<path d="M20 4c-6 0-14 2-14 9a5 5 0 0 0 5 5c7 0 9-8 9-14Z"/><path d="M4 20 14 10"/>',
+  broom:'<path d="m12 12 6-9m-7 8 4 3-4 7a12 12 0 0 1-7-5l7-5Zm-4 4 6 4"/>',
+  meal:'<path d="M5 3v5a3 3 0 0 0 6 0V3M8 3v18m11 0V3a6 6 0 0 0-4 6v3h4"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
   close:'<path d="m6 6 12 12M18 6 6 18"/>',
   clock:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
@@ -132,6 +143,7 @@ var icons={
   trash:'<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>'
 };
 function icon(name){return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+icons[name]+'</svg>';}
+function routineIconId(id){return Object.prototype.hasOwnProperty.call(ROUTINE_ICONS,id)?id:'repeat';}
 function prefersReducedMotion(){return window.matchMedia('(prefers-reduced-motion: reduce)').matches;}
 function animateUi(el,frames,duration,options){
   if(el&&el.animate&&!prefersReducedMotion()){
@@ -957,6 +969,15 @@ function dayGroup(title,rows,mark,date){
   if(!rows.length)return '';
   return '<section class="day-group"><h4>'+icon(mark)+title+'</h4>'+rows.map(function(row){return rowHtml(row,{date:date,menu:true});}).join('')+'</section>';
 }
+function dayRoutineGroup(rows,date){
+  if(!rows.length)return '';
+  var buttons=orderedDayRows(rows,'routine',date).map(function(row){
+    var title=esc(row.ref.title);
+    return '<button type="button" class="day-routine" data-a="toggle" data-kind="routine" data-id="'+esc(row.ref.id)+'" data-date="'+date+'" aria-label="'+title+' 완료" title="'+title+'" aria-pressed="'+row.done+'">'+
+      icon(routineIconId(row.ref.routineIcon))+(row.done?'<span class="day-routine-check" aria-hidden="true">'+icon('check')+'</span>':'')+'</button>';
+  }).join('');
+  return '<section class="day-group"><h4>'+icon('repeat')+'루틴·습관</h4><div class="day-routines">'+buttons+'</div></section>';
+}
 function renderDay(){
   if(!dayDate)return;
   var tasks=tasksFor(dayDate),title=dateLabel(dayDate),heading=$('#dayTitle');
@@ -968,7 +989,7 @@ function renderDay(){
   if(rate.total)summary.textContent=rate.total+'개 중 '+rate.done+'개 완료';
   var content=(showStudy?dayGroup('학습 계획',orderedDayRows(tasks.plans,'plan',dayDate),'subjects',dayDate):'')+
     (showLife?dayGroup(S.calendarView==='life'?'계획':'생활 계획',orderedDayRows(tasks.todos,'todo',dayDate),'task',dayDate)+
-      dayGroup('루틴·습관',orderedDayRows(tasks.routines,'routine',dayDate),'repeat',dayDate):'');
+      dayRoutineGroup(tasks.routines,dayDate):'');
   if(!content)content='<div class="day-empty"><span class="section-mark">'+icon('today')+'</span><p>이날은 일정이 없어요.</p></div>';
   if(content!==dayContent){$('#dayEntries').innerHTML=content;dayContent=content;}
 }
@@ -1423,12 +1444,21 @@ function todoComposer(item){
   ];
   return composerFields('<input id="quickTodoTitle" name="title" maxlength="60" autocomplete="off" enterkeyhint="done" aria-label="계획 제목" placeholder="계획을 입력하세요">','생활 계획 설정',options,'계획 저장');
 }
+function routineIconField(value){
+  var selected=routineIconId(value);
+  var choices=Object.keys(ROUTINE_ICONS).map(function(id){
+    return '<label class="color-option"><input type="radio" name="routineIcon" value="'+id+'"'+(selected===id?' checked':'')+'>'+
+      '<span class="color-tile">'+icon(id)+'<span>'+ROUTINE_ICONS[id]+'</span></span></label>';
+  }).join('');
+  return '<details class="routine-icon-picker"><summary tabindex="0"><span>아이콘</span><span class="routine-icon-current">'+icon(selected)+ROUTINE_ICONS[selected]+'</span>'+icon('down')+'</summary>'+
+    '<fieldset class="color-field"><legend class="visually-hidden">루틴 아이콘</legend><div class="color-grid">'+choices+'</div></fieldset></details>';
+}
 function itemForm(type,item,presentation){
   var isR=type==='routine',composer=presentation&&presentation.composer;
   var it=item||{title:'',date:composer?(presentation.date||dayDate||ui.planDate):ui.date,days:[0,1,2,3,4,5,6],startDate:ui.date};
   var interval=it.repeat==='interval',days=it.days||[];
   var body=composer?todoComposer(it):'<label class="fld"><span>제목</span><input name="title" maxlength="60" value="'+esc(it.title)+'" placeholder="'+(isR?'예: 스트레칭':'예: 원서 접수')+'"></label>'+
-    (isR?'<label class="fld"><span>반복</span><select name="repeat" data-c="repeat"><option value="weekly">요일별</option><option value="interval"'+(interval?' selected':'')+'>일정한 간격으로</option></select></label>'+
+    (isR?routineIconField(it.routineIcon)+'<label class="fld"><span>반복</span><select name="repeat" data-c="repeat"><option value="weekly">요일별</option><option value="interval"'+(interval?' selected':'')+'>일정한 간격으로</option></select></label>'+
         '<div class="fld" id="repeatDays"'+(interval?' hidden':'')+'><span>반복 요일</span><div class="days">'+weekdays().map(function(i){return '<label class="daychk"><input type="checkbox" name="days" value="'+i+'"'+(days.indexOf(i)>=0?' checked':'')+'><span>'+WD[i]+'</span></label>';}).join('')+'</div></div>'+
         '<label class="fld" id="repeatInterval"'+(interval?'':' hidden')+'><span>반복 간격 (일)</span><input type="number" name="interval" inputmode="numeric" min="1" max="3650" value="'+esc(it.interval||3)+'"></label>'+
         pickerField('시작일','date','startDate',it.startDate)
@@ -1449,6 +1479,9 @@ function itemForm(type,item,presentation){
     if(!o)return formError('이 항목을 찾을 수 없습니다.');
     o.title=title;
     if(isR){
+      var routineIcon=routineIconId(fd.get('routineIcon'));
+      if(routineIcon==='repeat')delete o.routineIcon;
+      else o.routineIcon=routineIcon;
       o.startDate=startDate;o.days=selected;
       if(repeat==='interval'){o.repeat='interval';o.interval=gap;}
       else{delete o.repeat;delete o.interval;}
@@ -1833,8 +1866,8 @@ var A={
     if(d.kind==='plan'){var p=byId(S.plans,d.id);if(p)p.done=!p.done;}
     else{var it=byId(S.items,d.id);if(!it)return;var dt=d.date||ui.date;if(!isSched(it,dt))return;if(!S.done[dt])S.done[dt]={};if(S.done[dt][it.id])delete S.done[dt][it.id];else S.done[dt][it.id]=1;if(!Object.keys(S.done[dt]).length)delete S.done[dt];}
     save();render();
-    var buttons=$(inDay?'#day-modal':'#app').querySelectorAll('.chk');
-    for(var i=0;i<buttons.length;i++)if(buttons[i].dataset.id===d.id){
+    var buttons=$(inDay?'#day-modal':'#app').querySelectorAll('[data-a="toggle"]');
+    for(var i=0;i<buttons.length;i++)if(buttons[i].dataset.id===d.id&&buttons[i].dataset.kind===d.kind){
       buttons[i].focus();
       if(pointer&&buttons[i].getAttribute('aria-pressed')==='true'){
         animateUi(buttons[i],[{transform:'scale(.88)'},{transform:'scale(1)'}],150);
@@ -2118,6 +2151,10 @@ document.addEventListener('keydown',function(e){
 });
 document.addEventListener('change',function(e){
   var t=e.target;
+  if(t.name==='routineIcon'){
+    var selected=routineIconId(t.value);
+    t.form.querySelector('.routine-icon-current').innerHTML=icon(selected)+ROUTINE_ICONS[selected];
+  }
   if(t.closest('.schedule-composer')&&/^(date|remindAt|blockColor)$/.test(t.name)){
     var button=t.form.querySelector('.composer-tool[data-field="'+t.name+'"]');
     if(button){

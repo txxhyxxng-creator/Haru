@@ -314,6 +314,12 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .day-group .row-title { font-size: .9375rem; }
 .day-group .row-sub { font-size: .8125rem; }
 .day-group .play { background: rgba(255,255,255,.76); }
+.day-routines { display: flex; flex-wrap: wrap; gap: 8px; }
+.day-routine { position: relative; display: grid; flex: none; place-items: center; width: 48px; height: 48px; border: 1px solid var(--line); border-radius: 14px; color: var(--sub); background: var(--surface); }
+.day-routine > svg { width: 23px; height: 23px; }
+.day-routine[aria-pressed="true"] { border-color: #cad7fd; color: var(--accent-ink); background: var(--accent-soft); }
+.day-routine-check { position: absolute; inset: auto 3px 3px auto; display: grid; place-items: center; width: 15px; height: 15px; border: 1px solid white; border-radius: 50%; color: white; background: var(--accent-ink); }
+.day-routine-check svg { width: 10px; height: 10px; stroke-width: 2.5; }
 .plan-more { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 14px; color: var(--accent-ink); }
 .plan-more svg { width: 18px; height: 18px; }
 .day-empty { flex: 1; display: grid; place-content: center; justify-items: center; align-items: center; gap: 8px; padding: 12px 0; color: var(--sub); }
@@ -426,6 +432,15 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .color-swatch { flex: none; width: 14px; height: 14px; border: 1px solid rgba(23,30,49,.2); border-radius: 50%; background: var(--swatch); }
 .color-option input:checked + .color-tile { border-color: var(--accent-ink); background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
 .color-option input:focus-visible + .color-tile { outline: 2px solid var(--accent); outline-offset: 1px; }
+.routine-icon-picker { border: 1px solid var(--line); border-radius: 14px; }
+.routine-icon-picker summary { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 12px; color: var(--sub); font-size: .875rem; font-weight: 650; cursor: pointer; list-style: none; }
+.routine-icon-picker summary::-webkit-details-marker { display: none; }
+.routine-icon-picker summary > svg { width: 16px; height: 16px; }
+.routine-icon-picker[open] summary > svg { transform: rotate(180deg); }
+.routine-icon-current { display: inline-flex; align-items: center; gap: 5px; margin-inline-start: auto; color: var(--accent-ink); }
+.routine-icon-current svg, .routine-icon-picker .color-tile svg { width: 20px; height: 20px; }
+.routine-icon-picker .color-field { margin: 0; padding: 0 9px 9px; }
+.routine-icon-picker .color-tile { flex-direction: column; min-height: 54px; gap: 3px; }
 .palette-caption { margin: 10px 0 4px; color: var(--sub); font-size: .8125rem; font-weight: 650; }
 .palette-used, .palette-used-options { display: flex; flex-wrap: wrap; gap: 4px; }
 .palette-used-options { flex: 1; min-width: 0; }
@@ -773,6 +788,7 @@ body.timing #toast { bottom: calc(var(--tab-h) + var(--tab-bottom) + 77px); }
   .calendar-options button:not([aria-pressed="true"]):hover { background: var(--surface); }
   .plan-toolbar button:hover, .plan-day:not([aria-pressed="true"]):hover .plan-day-number { background: var(--surface); }
   .plan-toolbar .plan-add:hover { background: #dfe7ff; }
+  .day-routine:not([aria-pressed="true"]):hover { color: var(--accent-ink); background: var(--accent-soft); }
 }
 @media (max-width: 410px) {
   .calendar-head { gap: 7px; }
