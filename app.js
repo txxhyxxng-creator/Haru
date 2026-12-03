@@ -1106,9 +1106,8 @@ function openSheet(title,body,onSubmit,onDelete,afterSave,presentation){
   var close='<button type="button" class="x" data-a="closeSheet" aria-label="닫기">'+icon('close')+'</button>';
   var confirmation=presentation&&presentation.confirmLabel;
   var cancel=confirmation?'<button type="button" class="btn" data-a="closeSheet">취소</button>':'';
-  var fields=composer&&presentation.footerFields||'';
   var extra=onDelete?'<button type="button" class="btn danger" data-a="sheetDelete">삭제</button>':'';
-  var foot=onSubmit&&(!composer||extra||fields)?'<div class="sheet-foot">'+fields+cancel+extra+
+  var foot=onSubmit&&(!composer||extra)?'<div class="sheet-foot">'+cancel+extra+
     (composer?'':'<button type="submit" class="btn '+(confirmation&&presentation.destructive?'danger':'primary')+'">'+(confirmation||'저장')+'</button>')+'</div>':'';
   m.innerHTML='<div class="sheet-bg'+(enter?' sheet-bg-enter':'')+'" data-a="closeSheet"></div>'+
     (composer?'<div class="composer-area">':'')+'<form class="sheet'+(composer?' schedule-composer':'')+(calendar?' calendar-sheet':'')+(enter||composerEnter?' sheet-enter':'')+'" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" novalidate>'+
@@ -1511,10 +1510,13 @@ function itemForm(type,item,presentation){
     if(composer&&ui.tab==='subjects'&&!ui.studyManage){if(dayDate)dayDate=date;ui.planDate=date;}
   },item?function(){removeEntry(type,item.id);}:null,null,presentation);
 }
-function unitOptions(selected){
+function unitIds(selected){
   var keys=Object.keys(UNITS).concat(S.customUnits.map(function(unit){return unit.id;}));
   if(LEGACY_UNITS[selected])keys.push(selected);
-  return keys.map(function(id){
+  return keys;
+}
+function unitOptions(selected){
+  return unitIds(selected).map(function(id){
     return '<option value="'+esc(id)+'"'+(id===selected?' selected':'')+'>'+esc(unitInfo(id).name)+'</option>';
   }).join('')+'<option value="custom">직접 추가</option>';
 }
@@ -1542,6 +1544,91 @@ function syncUnitFields(form){
   form.querySelector('[data-unit-name]').hidden=id!=='custom';
   if(input)input.placeholder=progressExample(id);
 }
+function planPicker(field,label,value,name,groups){
+  var id='plan-picker-'+field;
+  var button='<input type="hidden" name="'+field+'" value="'+esc(value)+'"><button type="button" class="plan-picker-trigger" data-a="togglePlanPicker" data-field="'+field+'" aria-label="'+esc(label+' '+name)+'" aria-haspopup="listbox" aria-expanded="false" aria-controls="'+id+'"><span>'+esc(name)+'</span>'+icon('down')+'</button>';
+  var choices=groups.map(function(group){
+    var options=group.options.map(function(option){
+      return '<button type="button" class="plan-picker-option" role="option" tabindex="-1" aria-selected="'+(option.id===value)+'" data-a="choosePlanOption" data-value="'+esc(option.id)+'"><span>'+esc(option.name)+'</span>'+icon('check')+'</button>';
+    }).join('');
+    return group.name?'<div class="plan-picker-group" role="group" aria-label="'+esc(group.name)+'"><div class="plan-picker-caption" aria-hidden="true">'+esc(group.name)+'</div>'+options+'</div>':options;
+  }).join('');
+  return {button:button,panel:'<div class="plan-picker-panel" id="'+id+'" data-field="'+field+'" role="listbox" aria-label="'+label+'" hidden>'+choices+'</div>'};
+}
+function planPickerButton(form,field){
+  return form.querySelector('.plan-picker-trigger[data-field="'+field+'"]');
+}
+function planPickerPanel(button){
+  return document.getElementById(button.getAttribute('aria-controls'));
+}
+function closePlanPicker(form){
+  var button=form.querySelector('.plan-picker-trigger[aria-expanded="true"]');
+  if(!button)return null;
+  button.setAttribute('aria-expanded','false');
+  planPickerPanel(button).hidden=true;
+  return button;
+}
+function focusPlanOption(panel,option,focus){
+  var previous=panel.querySelector('[tabindex="0"]');
+  if(previous)previous.tabIndex=-1;
+  option.tabIndex=0;
+  var start=option.offsetTop,end=start+option.offsetHeight;
+  if(start<panel.scrollTop)panel.scrollTop=start;
+  else if(end>panel.scrollTop+panel.clientHeight)panel.scrollTop=end-panel.clientHeight;
+  if(focus)option.focus({preventScroll:true});
+}
+function openPlanPicker(button,focus){
+  closePlanPicker(button.form);
+  var panel=planPickerPanel(button),option=panel.querySelector('[aria-selected="true"]')||panel.querySelector('[role="option"]');
+  if(!option)return;
+  panel.hidden=false;
+  button.setAttribute('aria-expanded','true');
+  focusPlanOption(panel,option,focus);
+}
+function setPlanPickerValue(form,field,value){
+  var button=planPickerButton(form,field),panel=planPickerPanel(button);
+  Array.prototype.forEach.call(panel.querySelectorAll('[role="option"]'),function(option){
+    var active=option.dataset.value===value;
+    option.setAttribute('aria-selected',String(active));
+    if(active){
+      var name=option.querySelector('span').textContent;
+      form.elements[field].value=value;
+      button.querySelector('span').textContent=name;
+      button.setAttribute('aria-label',panel.getAttribute('aria-label')+' '+name);
+    }
+  });
+}
+function planInputFocused(form){
+  var active=document.activeElement;
+  return active&&active.form===form&&active.matches('input:not([type="hidden"])');
+}
+function keepPlanInputFocus(e){
+  if(e.button===0&&e.target.closest('.plan-picker-trigger,.plan-picker-option')&&planInputFocused(e.currentTarget))e.preventDefault();
+}
+function planPickerKey(e){
+  var form=e.currentTarget,option=e.target.closest('.plan-picker-option'),trigger=e.target.closest('.plan-picker-trigger');
+  if(e.key==='Escape'){
+    var button=closePlanPicker(form);
+    if(button){e.preventDefault();e.stopPropagation();if(option)button.focus({preventScroll:true});}
+    return;
+  }
+  if(option&&e.key==='Tab'){
+    var owner=closePlanPicker(form);
+    if(owner)owner.focus({preventScroll:true});
+    return;
+  }
+  if(!/^(ArrowDown|ArrowUp|Home|End)$/.test(e.key)||!option&&!trigger)return;
+  if(!option&&/^(Home|End)$/.test(e.key))return;
+  e.preventDefault();e.stopPropagation();
+  if(trigger){openPlanPicker(trigger,true);return;}
+  var panel=option.closest('.plan-picker-panel');
+  var choices=Array.prototype.slice.call(panel.querySelectorAll('[role="option"]'));
+  var index=choices.indexOf(option);
+  if(e.key==='Home')index=0;
+  else if(e.key==='End')index=choices.length-1;
+  else index=Math.max(0,Math.min(choices.length-1,index+(e.key==='ArrowDown'?1:-1)));
+  focusPlanOption(panel,choices[index],true);
+}
 function validPlanDate(date){return /^\d{4}-\d{2}-\d{2}$/.test(date)&&ymd(parseYmd(date))===date;}
 function planForm(plan,options){
   options=options||{};
@@ -1549,19 +1636,19 @@ function planForm(plan,options){
   var s0=subj(plan?plan.subjectId:options.subjectId)||S.subjects[0];
   var date=options.date||(ui.tab==='today'?ui.date:ui.planDate);
   var p=plan||{subjectId:s0.id,date:date,endDate:options.endDate,unit:options.unit||currentPlanUnit(s0.unit)};
-  var groups=studyCategories().map(function(c){
-    var subjects=S.subjects.filter(function(s){return s.categoryId===c.id;}).map(function(s){
-      return '<option value="'+esc(s.id)+'"'+(s.id===p.subjectId?' selected':'')+'>'+esc(s.name)+'</option>';
-    }).join('');
-    return subjects?'<optgroup label="'+esc(c.name)+'">'+subjects+'</optgroup>':'';
-  }).join('');
   var unitId=unitInfo(p.unit)?p.unit:currentPlanUnit(s0.unit);
-  var footerFields='<div class="plan-composer-fields">'+
-    '<div class="plan-composer-select"><select name="subjectId" data-c="planSubject" aria-label="과목">'+groups+'</select>'+icon('down')+'</div>'+
-    '<div class="plan-composer-select"><select name="unit" data-c="progressUnit" aria-label="단위">'+unitOptions(unitId)+'</select>'+icon('down')+'</div></div>';
+  var groups=studyCategories().map(function(c){
+    return {name:c.name,options:S.subjects.filter(function(s){return cat(s.categoryId).id===c.id;})};
+  }).filter(function(group){return group.options.length;});
+  var units=unitIds(unitId).map(function(id){return {id:id,name:unitInfo(id).name};});
+  units.push({id:'custom',name:'직접 추가'});
+  var subjectPicker=planPicker('subjectId','과목',s0.id,s0.name,groups);
+  var unitPicker=planPicker('unit','단위',unitId,unitInfo(unitId).name,[{options:units}]);
   var input='<input name="content" maxlength="100" autocomplete="off" enterkeyhint="done" aria-label="진도 내용" value="'+esc(plan?planLabel(plan):'')+'" placeholder="'+esc(progressExample(unitId))+'">';
   var body='<div class="composer-heading">'+scheduleDateChip(p)+composerClose()+'</div>'+
-    '<div class="composer-entry plan-composer-entry">'+input+composerSave('저장')+'</div>'+unitNameField();
+    '<div class="composer-entry plan-composer-entry">'+input+composerSave('저장')+'</div>'+
+    subjectPicker.panel+unitPicker.panel+
+    '<div class="plan-composer-fields">'+subjectPicker.button+unitPicker.button+'</div>'+unitNameField();
   openSheet('진도 계획'+(plan?' 수정':' 추가'),body,function(fd){
     var o=plan?byId(S.plans,plan.id):{id:uid(),done:false,date:p.date};
     if(!o||!subj(fd.get('subjectId')))return formError('과목 또는 계획을 찾을 수 없습니다.','subjectId');
@@ -1578,7 +1665,14 @@ function planForm(plan,options){
       if(dayDate)dayDate=o.date;
     }
   },plan?function(){removeEntry('plan',plan.id);}:null,null,
-  {composer:true,pointer:options.pointer,trigger:options.trigger,footerFields:footerFields});
+  {composer:true,pointer:options.pointer,trigger:options.trigger});
+  var form=$('#modal form');
+  form.addEventListener('pointerdown',keepPlanInputFocus);
+  form.addEventListener('mousedown',keepPlanInputFocus);
+  form.addEventListener('keydown',planPickerKey);
+  form.addEventListener('click',function(e){
+    if(!e.target.closest('.plan-picker-trigger,.plan-picker-panel'))closePlanPicker(form);
+  });
 }
 function subjectForm(s,categoryId,planOptions){
   var o=s||{name:'',categoryId:categoryId||(studyCategories()[0]||{}).id,unit:'lecture',total:''};
@@ -1926,6 +2020,24 @@ var A={
     if(pointer)trigger.focus({preventScroll:true});
     showComposerOption(trigger,trigger.getAttribute('aria-expanded')!=='true');
   },
+  togglePlanPicker:function(d,pointer,trigger){
+    if(trigger.getAttribute('aria-expanded')==='true')closePlanPicker(trigger.form);
+    else openPlanPicker(trigger,!pointer||!planInputFocused(trigger.form));
+  },
+  choosePlanOption:function(d,pointer,option){
+    var form=option.form,field=option.closest('.plan-picker-panel').dataset.field;
+    var changed=form.elements[field].value!==d.value;
+    setPlanPickerValue(form,field,d.value);
+    if(field==='subjectId'&&changed){
+      var subject=subj(d.value);
+      if(subject)setPlanPickerValue(form,'unit',currentPlanUnit(subject.unit));
+    }
+    var trigger=closePlanPicker(form);
+    syncUnitFields(form);
+    if(field==='unit'&&d.value==='custom')form.elements.unitName.focus({preventScroll:true});
+    else if(pointer)form.elements.content.focus({preventScroll:true});
+    else if(trigger)trigger.focus({preventScroll:true});
+  },
   addRoutine:function(){itemForm('routine');},
   addPlan:function(d,pointer,trigger){
     planForm(null,{subjectId:d.subject||ui.subjectId,date:dayDate,pointer:pointer,trigger:trigger});
@@ -2189,11 +2301,6 @@ document.addEventListener('change',function(e){
   if(t.dataset&&t.dataset.c==='repeat'){$('#repeatDays').hidden=t.value==='interval';$('#repeatInterval').hidden=t.value!=='interval';}
   if(t.dataset&&t.dataset.c==='weekStart'){S.weekStart=Number(t.value);save();}
   if(t.dataset&&t.dataset.c==='progressUnit')syncUnitFields(t.form);
-  if(t.dataset&&t.dataset.c==='planSubject'){
-    var s=subj(t.value),u=t.form.elements.unit;
-    if(!s)return;
-    u.value=currentPlanUnit(s.unit);syncUnitFields(t.form);
-  }
 });
 document.addEventListener('visibilitychange',function(){
   if(document.hidden){if(fb.doc&&fb.timer){pushNow();}}
