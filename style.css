@@ -15,7 +15,10 @@
   --line: #e6eaf2;
   --text: #171e31;
   --sub: #556077;
-  --danger: #b73444;
+  --danger: #c43a4a;
+  --danger-solid: #cf3a46;
+  --danger-soft: #fff5f6;
+  --danger-hover: #fff0f2;
   --panel-radius: 22px;
   --panel-shadow: 0 2px 6px rgba(27, 40, 82, .035);
   --tab-h: 66px;
@@ -200,7 +203,7 @@ h2 button svg, .link svg { width: 16px; height: 16px; }
 .swipe-row.swipe-open .swipe-face { transform: translateX(var(--swipe-offset, calc(0px - var(--swipe-action-width)))); }
 .swipe-dragging .swipe-face { transition: none; }
 .swipe-row :focus-visible { outline-offset: -3px; }
-.swipe-delete { position: absolute; inset: 0 0 0 auto; display: grid; place-content: center; justify-items: center; gap: 1px; width: var(--swipe-action-width); color: white; background: #b22843; font-size: .8125rem; font-weight: 750; visibility: hidden; pointer-events: none; transition: visibility 0s 195ms; }
+.swipe-delete { position: absolute; inset: 0 0 0 auto; display: grid; place-content: center; justify-items: center; gap: 1px; width: var(--swipe-action-width); color: white; background: var(--danger-solid); font-size: .8125rem; font-weight: 750; visibility: hidden; pointer-events: none; transition: visibility 0s 195ms; }
 .swipe-open .swipe-delete, .swipe-dragging .swipe-delete { visibility: visible; transition-delay: 0s; }
 .swipe-open .swipe-delete { pointer-events: auto; }
 .swipe-delete svg { width: 17px; height: 17px; }
@@ -507,7 +510,7 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex: 1; min-height: 48px; padding: 7px 11px; border-radius: 999px; font-weight: 700; background: var(--accent-soft); color: var(--accent-ink); }
 .btn svg { width: 18px; height: 18px; }
 .btn.primary { background: var(--accent-ink); color: white; }
-.btn.danger { flex: none; padding-inline: 14px; background: #fff0f2; color: var(--danger); }
+.btn.danger { flex: none; padding-inline: 14px; background: var(--danger-soft); color: var(--danger); }
 .btn.block { width: 100%; margin: 7px 0; }
 .form-error { margin-top: 8px; color: var(--danger); font-size: .9rem; }
 .menu { display: grid; gap: 8px; margin-top: 10px; }
@@ -515,7 +518,7 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .menu button > span:nth-child(2) { flex: 1; min-width: 0; }
 .menu button > svg { width: 17px; height: 17px; color: var(--sub); }
 .menu b { font-weight: 700; }
-.menu .menu-danger, .menu .menu-danger .section-mark { color: var(--danger); background: #fff0f3; }
+.menu .menu-danger, .menu .menu-danger .section-mark { color: var(--danger); background: var(--danger-soft); }
 .menu .menu-danger > svg { color: var(--danger); }
 .entry-delete-copy, .transfer-preview-title { margin: 8px 0 10px; overflow-wrap: anywhere; }
 .transfer-preview { display: grid; gap: 6px; }
@@ -631,7 +634,6 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.plan-band[data-kind="todo"] { border-inline-start: 0; border-radius: 999px; }
 .plan-band.done { text-decoration: line-through; }
 .fld > .plan-subject-label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .plan-subject-label label { flex: none; }
@@ -765,7 +767,7 @@ body.timing #toast { bottom: calc(var(--tab-h) + var(--tab-bottom) + 77px); }
   .scope-option[aria-pressed="false"]:hover { background: var(--today-soft); }
   .subject-tile:hover { background: var(--block-fill, var(--accent-soft)); }
   .menu button:hover { background: var(--accent-soft); }
-  .menu .menu-danger:hover { background: #ffe2e9; }
+  .menu .menu-danger:hover, .btn.danger:hover { background: var(--danger-hover); }
   .plan-more:hover, .plan-transfer .link:hover { background: rgba(255,255,255,.76); }
   .focus-entry:not([data-state="running"]):hover { background: var(--accent-soft); }
   .calendar-options button:not([aria-pressed="true"]):hover { background: var(--surface); }

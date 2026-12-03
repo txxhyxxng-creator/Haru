@@ -600,7 +600,7 @@ function viewToday(){
     return '<button class="scope-option" data-a="todayScope" data-id="'+scope.id+'" aria-pressed="'+active+'">'+icon(scope.mark)+scope.name+'</button>';
   }).join('');
   var lists=study?section('학습 계획',t.plans,'등록한 학습 계획이 없습니다.','addPlan','subjects'):
-    section('할 일',t.todos,'등록한 할 일이 없습니다.','addTodo','task')+
+    section('계획',t.todos,'등록한 계획이 없습니다.','addTodo','task')+
     section('루틴·습관',t.routines,'예정된 루틴이 없습니다.','addRoutine','repeat');
   var todaySec=study&&studySec(function(x){return x.date===date;});
   var pct=Math.round(r.r*100);
@@ -623,7 +623,7 @@ function calendarWeek(days,entries,month,td){
   weekEntries.forEach(function(entry){
     var startIndex=Math.max(0,diffDays(entry.date,first)),endIndex=Math.min(6,diffDays(entry.end,first));
     var dates=days.slice(startIndex,endIndex+1);
-    // Keep one lane available for 생활 labels when study ranges overlap their dates.
+    // Keep one lane available for life plans when study ranges overlap their dates.
     var limit=entry.kind==='plan'&&dates.some(function(date){return todoDates[date];})?2:3;
     var lane=0;
     while(lane<limit&&lanes[lane]&&dates.some(function(date){return lanes[lane][date];}))lane++;
@@ -635,7 +635,7 @@ function calendarWeek(days,entries,month,td){
     if(!fits)return;
     if(!lanes[lane])lanes[lane]={};
     dates.forEach(function(date){lanes[lane][date]=true;});
-    var color=blockColor(entry.color)||(entry.kind==='todo'?BLOCK_COLORS.sky:BLOCK_COLORS.blue);
+    var color=blockColor(entry.color)||BLOCK_COLORS.blue;
     bands.push('<span class="plan-band'+(entry.done?' done':'')+'" data-kind="'+entry.kind+'" style="--band-fill:'+color.fill+';--band-accent:'+color.swatch+';--band-start:'+(startIndex+1)+';--band-end:'+(endIndex+2)+';--band-lane:'+(lane+1)+'">'+esc(entry.name)+'</span>');
   });
   var buttons=days.map(function(date,i){
@@ -643,7 +643,7 @@ function calendarWeek(days,entries,month,td){
     var classes='plan-day'+(date.slice(0,7)!==month?' outside':'');
     var count=counts[i],label=d.getFullYear()+'년 '+dateLabel(date);
     if(count.plan)label+=', 학습 계획 '+count.plan+'개';
-    if(count.todo)label+=', 생활 할 일 '+count.todo+'개';
+    if(count.todo)label+=', 생활 계획 '+count.todo+'개';
     return '<button class="'+classes+'" data-a="planDay" data-date="'+date+'" aria-label="'+label+'" aria-haspopup="dialog" aria-pressed="'+selected+'"'+(date===td?' aria-current="date"':'')+'><span class="plan-day-number">'+d.getDate()+'</span>'+(count.hidden?'<span class="plan-overflow" aria-hidden="true">+'+count.hidden+'</span>':'')+'</button>';
   }).join('');
   return '<div class="plan-week" style="--plan-lanes:'+lanes.length+'">'+buttons+(bands.length?'<div class="plan-bands" aria-hidden="true">'+bands.join('')+'</div>':'')+'</div>';
@@ -967,8 +967,9 @@ function renderDay(){
   summary.hidden=!rate.total;
   if(rate.total)summary.textContent=rate.total+'개 중 '+rate.done+'개 완료';
   var content=(showStudy?dayGroup('학습 계획',orderedDayRows(tasks.plans,'plan',dayDate),'subjects',dayDate):'')+
-    (showLife?dayGroup('생활 할 일',orderedDayRows(tasks.todos,'todo',dayDate).concat(orderedDayRows(tasks.routines,'routine',dayDate)),'task',dayDate):'');
-  if(!content)content='<div class="day-empty"><span class="section-mark">'+icon('today')+'</span><p>이날은 아직 계획이 없어요.</p></div>';
+    (showLife?dayGroup(S.calendarView==='life'?'계획':'생활 계획',orderedDayRows(tasks.todos,'todo',dayDate),'task',dayDate)+
+      dayGroup('루틴·습관',orderedDayRows(tasks.routines,'routine',dayDate),'repeat',dayDate):'');
+  if(!content)content='<div class="day-empty"><span class="section-mark">'+icon('today')+'</span><p>이날은 일정이 없어요.</p></div>';
   if(content!==dayContent){$('#dayEntries').innerHTML=content;dayContent=content;}
 }
 function openDay(date,pointer,origin){
@@ -979,7 +980,7 @@ function openDay(date,pointer,origin){
       '<header class="day-dialog-head"><span class="section-mark">'+icon('today')+'</span><div><h3 id="dayTitle" tabindex="-1"></h3><div id="daySummary" hidden></div></div>'+
         '<button class="x" data-a="closeDay" aria-label="하루 일정 닫기">'+icon('close')+'</button></header>'+
       '<div id="dayEntries" class="day-entries"></div>'+
-      '<footer class="day-actions"><button class="btn primary" data-a="quickAddTodo" aria-haspopup="dialog">'+icon('plus')+'할 일 추가</button>'+
+      '<footer class="day-actions"><button class="btn primary" data-a="quickAddTodo" aria-haspopup="dialog">'+icon('plus')+'생활 계획 추가</button>'+
         '<button class="btn" data-a="addPlan" aria-haspopup="dialog">'+icon('subjects')+'학습 계획 추가</button></footer></section></div>';
   m.hidden=false;m.className='';dayContent='';
   syncModalAccess();renderDay();
@@ -1420,7 +1421,7 @@ function todoComposer(item){
     {id:'remindAt',label:'알림 시간',mark:'bell',body:pickerField('알림 시간 (선택)','time','remindAt','')+reminderHint()},
     {id:'blockColor',label:'블록 색상',mark:'palette',body:blockColorField('')}
   ];
-  return composerFields('<input id="quickTodoTitle" name="title" maxlength="60" autocomplete="off" enterkeyhint="done" aria-label="할 일 제목" placeholder="할 일을 입력하세요">','할 일 설정',options,'할 일 저장');
+  return composerFields('<input id="quickTodoTitle" name="title" maxlength="60" autocomplete="off" enterkeyhint="done" aria-label="계획 제목" placeholder="계획을 입력하세요">','생활 계획 설정',options,'계획 저장');
 }
 function itemForm(type,item,presentation){
   var isR=type==='routine',composer=presentation&&presentation.composer;
@@ -1435,7 +1436,7 @@ function itemForm(type,item,presentation){
     pickerField('알림 시간 (선택)','time','remindAt',it.remindAt)+
     reminderHint()+
     (isR?'':blockColorField(it.color));
-  openSheet((isR?'루틴·습관':'할 일')+(item?' 수정':' 추가'),body,function(fd){
+  openSheet((isR?'루틴·습관':'계획')+(item?' 수정':' 추가'),body,function(fd){
     var title=fd.get('title').trim(),repeat=fd.get('repeat'),selected=fd.getAll('days').map(Number);
     var startDate=fd.get('startDate'),date=fd.get('date'),gap=Number(fd.get('interval'));
     if(!title)return formError('제목을 입력해 주세요.');
@@ -1737,7 +1738,7 @@ function showEntryDelete(kind,id,pointer,trigger){
   var entry=byId(kind==='plan'?S.plans:S.items,id);
   if(!entry||kind!=='plan'&&entry.type!==kind)return;
   var title=kind==='plan'?planLabel(entry):entry.title;
-  var label=kind==='plan'?'계획':kind==='routine'?'루틴':'할 일';
+  var label=kind==='routine'?'루틴':'계획';
   var detail=kind==='routine'?'반복 일정과 완료 기록도 함께 삭제돼요.':kind==='plan'&&planEnd(entry)!==entry.date?'기간 전체의 계획이 삭제돼요.':'';
   openSheet(label+' 삭제','<p class="entry-delete-copy"><strong>'+esc(title)+'</strong> 항목을 삭제할까요?</p>'+(detail?'<p class="note">'+detail+'</p>':''),function(){
     if(!byId(kind==='plan'?S.plans:S.items,id))return formError('이미 삭제된 항목이에요.');
@@ -1853,7 +1854,7 @@ var A={
   add:function(){
     if(ui.todayScope==='study'){planForm(null);return;}
     var options=[
-      {action:'addTodo',mark:'task',title:'할 일',description:'선택한 날짜에 한 번 하는 일'},
+      {action:'addTodo',mark:'task',title:'계획',description:'선택한 날짜에 한 번 하는 일정'},
       {action:'addRoutine',mark:'repeat',title:'루틴·습관',description:'요일별 또는 일정한 간격으로 반복'}
     ].map(function(option){
       return '<button type="button" data-a="'+option.action+'"><span class="section-mark">'+icon(option.mark)+'</span><span><b>'+option.title+'</b><small>'+option.description+'</small></span>'+icon('right')+'</button>';
@@ -1876,7 +1877,7 @@ var A={
       A.addCalendarEntry({kind:S.calendarView==='life'?'todo':'plan',date:date},pointer,trigger);
       return;
     }
-    var options=[{kind:'plan',mark:'subjects',title:'공부 계획'},{kind:'todo',mark:'task',title:'생활 할 일'}].map(function(option){
+    var options=[{kind:'plan',mark:'subjects',title:'공부 계획'},{kind:'todo',mark:'task',title:'생활 계획'}].map(function(option){
       return '<button type="button" data-a="addCalendarEntry" data-kind="'+option.kind+'" data-date="'+esc(date)+'"><span class="section-mark">'+icon(option.mark)+'</span><span><b>'+option.title+'</b></span>'+icon('right')+'</button>';
     }).join('');
     openSheet('일정 추가','<div class="plan-form-date">'+icon('today')+esc(dateLabel(date))+'</div><div class="menu">'+options+'</div>',null,null,null,null,{pointer:pointer,trigger:trigger});
