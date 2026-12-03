@@ -1474,9 +1474,11 @@ function composerClose(){
 function composerSave(label){
   return '<button class="composer-save" type="submit" aria-label="'+label+'" title="'+label+'">'+icon('check')+'</button>';
 }
-function composerEditor(heading,input,saveLabel,canDelete){
-  var remove=canDelete?'<button type="button" class="x composer-delete" data-a="sheetDelete" aria-label="삭제" title="삭제">'+icon('trash')+'</button>':'';
-  return '<div class="composer-heading">'+heading+'<div class="composer-heading-actions">'+remove+composerClose()+'</div></div>'+
+function composerDelete(){
+  return '<button type="button" class="composer-delete" data-a="sheetDelete" aria-label="삭제" title="삭제">'+icon('trash')+'</button>';
+}
+function composerEditor(heading,input,saveLabel){
+  return '<div class="composer-heading">'+heading+composerClose()+'</div>'+
     '<div class="composer-entry composer-editor-entry">'+input+composerSave(saveLabel)+'</div>';
 }
 function composerToolLabel(label,text){
@@ -1521,7 +1523,7 @@ function syncComposerTool(input){
   if(name==='blockColor')updateComposerTool(form,name,blockColorName(input.value),'색상');
   if(/^(repeat|interval|days)$/.test(name)){
     var fd=new FormData(form),gap=Number(fd.get('interval')),repeat=fd.get('repeat');
-    var cadence=repeat==='interval'&&gap<1?'':repeatLabel({repeat:repeat,interval:gap,days:fd.getAll('days').map(Number)});
+    var cadence=repeat==='interval'&&gap<1?'':routineEditorRepeatLabel({repeat:repeat,interval:gap,days:fd.getAll('days').map(Number)});
     updateComposerTool(form,'repeat',cadence,'반복');
   }
 }
@@ -1559,6 +1561,9 @@ function blockColorName(value){
   var preset=presetBlockColor(value);
   return preset?preset.name:normalizeHexColor(value)?'현재 색상':'';
 }
+function routineEditorRepeatLabel(item){
+  return item.repeat==='interval'&&item.interval>1?item.interval+'일 간격':repeatLabel(item);
+}
 function itemEditor(item,isR,ranged){
   var date=isR?item.startDate:item.date,field=isR?'startDate':'date',label=isR?'시작일':'날짜';
   var dateOption={id:field,label:label,mark:'today',date:true,text:validPlanDate(date)?(isR?'시작일 ':'')+dateLabel(date):label,
@@ -1568,16 +1573,16 @@ function itemEditor(item,isR,ranged){
   var options;
   if(isR){
     var mark=routineIconId(item.routineIcon);
-    options=[{id:'repeat',label:'반복',mark:'repeat',text:repeatLabel(item)||'반복',body:routineRepeatFields(item,true)},
+    options=[{id:'repeat',label:'반복',mark:'repeat',text:routineEditorRepeatLabel(item)||'반복',body:routineRepeatFields(item,true)},
       {id:'routineIcon',label:'루틴 아이콘',mark:mark,text:mark==='repeat'?'아이콘':ROUTINE_ICONS[mark],body:routineIconChoices(mark)},reminder];
   }else{
     options=[reminder,{id:'blockColor',label:'블록 색상',mark:'palette',text:blockColorName(item.color)||'색상',
       active:!!item.color,body:blockColorField(item.color)}];
   }
   var input='<input name="title" maxlength="60" autocomplete="off" enterkeyhint="done" aria-label="'+(isR?'루틴 제목':'계획 제목')+'" value="'+esc(item.title)+'" placeholder="'+(isR?'루틴을 입력하세요':'계획을 입력하세요')+'">';
-  return composerEditor(ranged?scheduleDateChip(item,true):composerTool(dateOption),input,'저장',true)+
+  return composerEditor(ranged?scheduleDateChip(item,true):composerTool(dateOption),input,'저장')+
     composerPanels(ranged?options:[dateOption].concat(options))+
-    '<div class="composer-tools item-edit-tools" role="group" aria-label="'+(isR?'루틴 설정':'생활 계획 설정')+'">'+options.map(composerTool).join('')+'</div>';
+    '<div class="composer-tools item-edit-tools'+(isR?' routine-edit-tools':'')+'" role="group" aria-label="'+(isR?'루틴 설정':'생활 계획 설정')+'">'+options.map(composerTool).join('')+composerDelete()+'</div>';
 }
 function itemForm(type,item,presentation){
   var isR=type==='routine',addingWithComposer=presentation&&presentation.composer;
@@ -1654,8 +1659,7 @@ function syncUnitFields(form){
 function planPicker(field,label,value,name,groups){
   var id='plan-picker-'+field;
   var button='<input type="hidden" name="'+field+'" value="'+esc(value)+'"><button type="button" class="plan-picker-trigger" data-a="togglePlanPicker" data-field="'+field+'" aria-label="'+esc(label+' '+name)+'" aria-haspopup="listbox" aria-expanded="false" aria-controls="'+id+'">'+
-    '<span class="plan-picker-mark">'+icon(field==='subjectId'?'subjects':'layers')+'</span>'+
-    '<span class="plan-picker-value"><small>'+label+'</small><strong>'+esc(name)+'</strong></span>'+icon('down')+'</button>';
+    '<span class="plan-picker-value"><small>'+icon(field==='subjectId'?'subjects':'layers')+label+'</small><strong>'+esc(name)+'</strong></span>'+icon('down')+'</button>';
   var choices=groups.map(function(group){
     var options=group.options.map(function(option){
       return '<button type="button" class="plan-picker-option" role="option" tabindex="-1" aria-selected="'+(option.id===value)+'" data-a="choosePlanOption" data-value="'+esc(option.id)+'"><span>'+esc(option.name)+'</span>'+icon('check')+'</button>';
@@ -1785,8 +1789,8 @@ function planForm(plan,options){
   var subjectPicker=planPicker('subjectId','과목',s0.id,s0.name,groups);
   var unitPicker=planPicker('unit','단위',unitId,unitInfo(unitId).name,[{options:units}]);
   var input='<input name="content" maxlength="100" autocomplete="off" enterkeyhint="done" aria-label="진도 내용" value="'+esc(plan?planLabel(plan):'')+'" placeholder="'+esc(progressExample(unitId))+'">';
-  var body=composerEditor(scheduleDateChip(p,!!plan),input,'저장',!!plan)+
-    '<div class="plan-composer-fields">'+subjectPicker.button+unitPicker.button+'</div>'+unitNameField();
+  var body=composerEditor(scheduleDateChip(p,!!plan),input,'저장')+
+    '<div class="plan-composer-fields">'+subjectPicker.button+unitPicker.button+(plan?composerDelete():'')+'</div>'+unitNameField();
   openSheet('진도 계획'+(plan?' 수정':' 추가'),body,function(fd){
     var o=plan?byId(S.plans,plan.id):{id:uid(),done:false,date:p.date};
     if(!o||!subj(fd.get('subjectId')))return formError('과목 또는 계획을 찾을 수 없습니다.','subjectId');
