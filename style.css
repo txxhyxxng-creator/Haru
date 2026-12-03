@@ -390,6 +390,9 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .composer-tools button { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 13px; color: var(--sub); background: var(--surface); }
 .composer-tools .composer-date, .schedule-composer .plan-form-date { gap: 4px; padding-inline: 8px; color: var(--accent-ink); font-size: .8125rem; font-weight: 700; }
 .composer-tools .composer-date { width: auto; }
+.composer-heading .composer-date { display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 44px; padding: 5px 10px; border-radius: 10px; color: var(--accent-ink); background: var(--accent-soft); font-size: .875rem; font-weight: 700; text-align: left; }
+.composer-heading .composer-date svg { flex: none; width: 16px; height: 16px; }
+.composer-heading .composer-date[aria-expanded="true"] { box-shadow: inset 0 0 0 1px #b9cafb; }
 .composer-tools .plan-form-date { min-height: 44px; min-width: 0; max-width: calc(100% - 158px); word-break: keep-all; }
 .composer-heading .plan-form-date { min-height: 36px; }
 .composer-tools svg { flex: none; width: 19px; height: 19px; }
@@ -401,10 +404,15 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .composer-option .fld { margin: 0; }
 .composer-option .fld + .fld { margin-top: 9px; }
 .composer-option .color-field { margin-top: 0; }
+.composer-option .color-field + .fld { margin-top: 9px; }
 .composer-option .note { margin-top: 5px; }
 .schedule-composer .sheet-foot { align-items: center; justify-content: space-between; margin-top: 12px; }
 .schedule-composer .sheet-foot .btn { flex: none; min-height: 44px; padding-inline: 9px; font-size: .8125rem; }
-.plan-composer-entry input { padding-inline: 10px; background: var(--surface); }
+.composer-editor-entry input { padding-inline: 10px; background: var(--surface); }
+.item-edit-tools .composer-tool { flex: 1; justify-content: flex-start; min-width: 0; min-height: 46px; gap: 6px; padding-inline: 8px; border: 1px solid var(--line); font-size: .875rem; font-weight: 650; text-align: left; }
+.item-edit-tools .composer-tool svg { width: 17px; height: 17px; }
+.item-edit-tools .composer-tool span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.repeat-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .plan-composer-fields { display: grid; grid-template-columns: minmax(0,.85fr) minmax(0,1.15fr); gap: 8px; margin-top: 12px; }
 .plan-picker-trigger { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; min-height: 46px; border: 1px solid var(--line); border-radius: 13px; padding: 5px 10px; color: var(--text); background: var(--surface); font-size: 1rem; font-weight: 650; text-align: left; }
 .plan-picker-trigger span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
