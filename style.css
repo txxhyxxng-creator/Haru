@@ -304,7 +304,7 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .day-dialog-head .section-mark { width: 41px; height: 41px; border-radius: 14px; }
 .day-dialog-head h3 { margin: 0; font-size: 1.24rem; letter-spacing: -.035em; }
 #daySummary { color: var(--sub); font-size: .8125rem; }
-:is(.day-dialog-head, .composer-entry) .x { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 14px; color: var(--sub); background: var(--surface); }
+:is(.day-dialog-head, .composer-entry, .composer-heading) .x { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 14px; color: var(--sub); background: var(--surface); }
 .day-dialog-head .x svg { width: 17px; height: 17px; }
 .day-entries { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 13px; overflow: auto; overscroll-behavior: contain; padding: 3px; margin-inline: -3px; scrollbar-width: thin; }
 .day-group h4 { display: flex; align-items: center; gap: 6px; margin: 2px 1px 6px; color: var(--sub); font-size: .8125rem; font-weight: 720; }
@@ -371,7 +371,7 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
   width: 100%;
   max-height: 100%;
   margin: 0;
-  padding: 12px;
+  padding: 14px;
   border-radius: 23px;
   box-shadow: 0 8px 30px rgba(24,31,50,.18);
   pointer-events: auto;
@@ -383,25 +383,33 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .composer-entry input { flex: 1; width: 0; min-width: 0; min-height: 46px; padding: 7px 5px; border: 0; border-radius: 10px; color: var(--text); background: white; font-size: clamp(1.0625rem, 5vw, 1.25rem); font-weight: 680; }
 .composer-entry input::placeholder { color: var(--sub); opacity: 1; }
 .composer-entry input:focus-visible { outline-offset: -2px; outline-color: #a7b8f6; }
-.composer-entry .x { background: transparent; }
-.composer-entry .x svg { width: 18px; height: 18px; }
-.composer-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 8px; }
+.composer-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+:is(.composer-heading, .composer-entry) .x { background: transparent; }
+:is(.composer-heading, .composer-entry) .x svg { width: 18px; height: 18px; }
+.composer-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .composer-tools button { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 13px; color: var(--sub); background: var(--surface); }
 .composer-tools .composer-date, .schedule-composer .plan-form-date { gap: 4px; padding-inline: 8px; color: var(--accent-ink); font-size: .8125rem; font-weight: 700; }
 .composer-tools .composer-date { width: auto; }
-.schedule-composer .plan-form-date { min-height: 44px; min-width: 0; max-width: min(100%, calc(100% - 147px)); }
+.composer-tools .plan-form-date { min-height: 44px; min-width: 0; max-width: calc(100% - 158px); word-break: keep-all; }
+.composer-heading .plan-form-date { min-height: 36px; }
 .composer-tools svg { flex: none; width: 19px; height: 19px; }
 .composer-tools .composer-date svg, .schedule-composer .plan-form-date svg { width: 16px; height: 16px; }
 .composer-tools .has-value, .composer-tools [aria-expanded="true"] { color: var(--accent-ink); background: var(--accent-soft); }
-.composer-tools .composer-save { margin-inline-start: auto; color: white; background: var(--accent-ink); }
+.schedule-composer .composer-save { display: grid; flex: none; place-items: center; width: 46px; height: 46px; margin-inline-start: auto; border-radius: 13px; color: white; background: var(--accent-ink); }
+.schedule-composer .composer-save svg { width: 20px; height: 20px; }
 .composer-option { margin-top: 10px; padding: 10px 9px; border: 1px solid var(--line); border-radius: 14px; }
 .composer-option .fld { margin: 0; }
 .composer-option .fld + .fld { margin-top: 9px; }
 .composer-option .color-field { margin-top: 0; }
 .composer-option .note { margin-top: 5px; }
-.schedule-composer .sheet-foot { align-items: center; justify-content: space-between; margin-top: 8px; }
+.schedule-composer .sheet-foot { align-items: center; justify-content: space-between; margin-top: 12px; }
 .schedule-composer .sheet-foot .btn { flex: none; min-height: 44px; padding-inline: 9px; font-size: .8125rem; }
-.composer-summary { min-width: 0; color: var(--sub); font-size: .8125rem; overflow-wrap: anywhere; }
+.next-short { display: none; }
+.plan-composer-entry input { padding-inline: 10px; background: var(--surface); }
+.plan-composer-fields { flex: 1; display: grid; grid-template-columns: minmax(0,.85fr) minmax(0,1.15fr); min-width: 0; gap: 7px; }
+.plan-composer-select { position: relative; min-width: 0; }
+.plan-composer-select select { appearance: none; width: 100%; min-width: 0; min-height: 46px; border: 1px solid var(--line); border-radius: 13px; padding: 5px 21px 5px 9px; color: var(--text); background: var(--surface); font-size: 1rem; font-weight: 650; text-overflow: ellipsis; }
+.plan-composer-select svg { position: absolute; top: 50%; right: 6px; width: 13px; height: 13px; transform: translateY(-50%); color: var(--sub); pointer-events: none; }
 .fld { display: block; margin: 13px 0; }
 .fld > span { display: block; color: var(--sub); font-size: .875rem; font-weight: 600; margin-bottom: 5px; }
 .fld input:not([type=checkbox]), .fld select { width: 100%; min-width: 0; min-height: 48px; border: 1px solid #d5dcea; border-radius: 14px; padding: 7px 12px; background: var(--surface); font-size: 1rem; }
@@ -650,9 +658,6 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
   text-overflow: ellipsis;
 }
 .plan-band.done { text-decoration: line-through; }
-.fld > .plan-subject-label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.plan-subject-label label { flex: none; }
-.plan-subject-label small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent-ink); }
 .plan-form-date { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 10px; border-radius: 10px; color: var(--accent-ink); background: var(--accent-soft); font-size: .875rem; font-weight: 650; }
 .plan-form-date svg { width: 16px; height: 16px; }
 .bars { display: flex; align-items: flex-end; gap: 6px; height: 105px; margin-top: 10px; }
@@ -795,6 +800,10 @@ body.timing #toast { bottom: calc(var(--tab-h) + var(--tab-bottom) + 77px); }
   .calendar-head .tab-title { font-size: clamp(1.32rem, 6.8vw, 1.55rem); }
   .calendar-head .new-item { padding-inline: 8px; font-size: .8125rem; }
   .calendar-head .new-item svg { width: 16px; height: 16px; }
+}
+@media (max-width: 380px) {
+  .schedule-composer .next-full { display: none; }
+  .schedule-composer .next-short { display: inline; }
 }
 @media (max-width: 360px) {
   .calendar-head .new-item svg { display: none; }
