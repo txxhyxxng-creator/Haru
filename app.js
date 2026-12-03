@@ -616,25 +616,35 @@ function viewToday(){
     '<div class="checklists'+(study?'':' life-lists')+'">'+lists+'</div>';
 }
 function calendarWeek(days,entries,month,td){
-  var first=days[0],last=days[6],lanes=[],bands=[],counts=[0,0,0,0,0,0,0],hidden=[0,0,0,0,0,0,0];
-  entries.forEach(function(entry){
-    if(entry.date>last||entry.end<first)return;
+  var first=days[0],last=days[6],lanes=[],bands=[],todoDates={};
+  var counts=days.map(function(){return {plan:0,todo:0,hidden:0};});
+  var weekEntries=entries.filter(function(entry){return entry.date<=last&&entry.end>=first;});
+  weekEntries.forEach(function(entry){if(entry.kind==='todo')todoDates[entry.date]=true;});
+  weekEntries.forEach(function(entry){
     var startIndex=Math.max(0,diffDays(entry.date,first)),endIndex=Math.min(6,diffDays(entry.end,first));
+    var dates=days.slice(startIndex,endIndex+1);
+    // Keep one lane available for 생활 labels when study ranges overlap their dates.
+    var limit=entry.kind==='plan'&&dates.some(function(date){return todoDates[date];})?2:3;
     var lane=0;
-    while(lane<3&&lanes[lane]>=startIndex)lane++;
-    var fits=lane<3;
-    for(var i=startIndex;i<=endIndex;i++){counts[i]++;if(!fits)hidden[i]++;}
+    while(lane<limit&&lanes[lane]&&dates.some(function(date){return lanes[lane][date];}))lane++;
+    var fits=lane<limit;
+    for(var i=startIndex;i<=endIndex;i++){
+      counts[i][entry.kind]++;
+      if(!fits)counts[i].hidden++;
+    }
     if(!fits)return;
-    lanes[lane]=endIndex;
+    if(!lanes[lane])lanes[lane]={};
+    dates.forEach(function(date){lanes[lane][date]=true;});
     var color=blockColor(entry.color)||(entry.kind==='todo'?BLOCK_COLORS.sky:BLOCK_COLORS.blue);
     bands.push('<span class="plan-band'+(entry.done?' done':'')+'" data-kind="'+entry.kind+'" style="--band-fill:'+color.fill+';--band-accent:'+color.swatch+';--band-start:'+(startIndex+1)+';--band-end:'+(endIndex+2)+';--band-lane:'+(lane+1)+'">'+esc(entry.name)+'</span>');
   });
   var buttons=days.map(function(date,i){
     var d=parseYmd(date),selected=date===ui.planDate;
     var classes='plan-day'+(date.slice(0,7)!==month?' outside':'');
-    var kind=S.calendarView==='study'?'학습 계획':S.calendarView==='life'?'할 일':'일정';
-    var label=d.getFullYear()+'년 '+dateLabel(date)+(counts[i]?', '+kind+' '+counts[i]+'개':'');
-    return '<button class="'+classes+'" data-a="planDay" data-date="'+date+'" aria-label="'+label+'" aria-haspopup="dialog" aria-pressed="'+selected+'"'+(date===td?' aria-current="date"':'')+'><span class="plan-day-number">'+d.getDate()+'</span>'+(hidden[i]?'<span class="plan-overflow" aria-hidden="true">+'+hidden[i]+'</span>':'')+'</button>';
+    var count=counts[i],label=d.getFullYear()+'년 '+dateLabel(date);
+    if(count.plan)label+=', 학습 계획 '+count.plan+'개';
+    if(count.todo)label+=', 생활 할 일 '+count.todo+'개';
+    return '<button class="'+classes+'" data-a="planDay" data-date="'+date+'" aria-label="'+label+'" aria-haspopup="dialog" aria-pressed="'+selected+'"'+(date===td?' aria-current="date"':'')+'><span class="plan-day-number">'+d.getDate()+'</span>'+(count.hidden?'<span class="plan-overflow" aria-hidden="true">+'+count.hidden+'</span>':'')+'</button>';
   }).join('');
   return '<div class="plan-week" style="--plan-lanes:'+lanes.length+'">'+buttons+(bands.length?'<div class="plan-bands" aria-hidden="true">'+bands.join('')+'</div>':'')+'</div>';
 }
@@ -650,7 +660,7 @@ function calendarEntries(first,last){
     if(item.type!=='todo'||!item.date||item.date<first||item.date>last)return;
     entries.push({date:item.date,end:item.date,name:item.title,color:item.color,done:isDone(item,item.date),kind:'todo'});
   });
-  return entries.sort(function(a,b){return a.date.localeCompare(b.date)||b.end.localeCompare(a.end);});
+  return entries.sort(function(a,b){return a.kind.localeCompare(b.kind)||a.date.localeCompare(b.date)||b.end.localeCompare(a.end);});
 }
 function calendarPicker(){
   var selected=byId(CALENDAR_VIEWS,S.calendarView);
@@ -683,7 +693,8 @@ function viewPlanCalendar(){
       '<div class="plan-toolbar"><div class="plan-prev"><button data-a="planMonthShift" data-n="-1" aria-label="이전 달">'+icon('left')+'</button>'+
         (ui.planDate!==td?'<button class="plan-today" data-a="planToday">오늘</button>':'')+'</div>'+
         '<h2 aria-live="polite">'+d.getFullYear()+'년 '+(d.getMonth()+1)+'월</h2>'+
-        '<button data-a="planMonthShift" data-n="1" aria-label="다음 달">'+icon('right')+'</button></div>'+
+        '<div class="plan-next">'+(ui.planTransfer?'':'<button type="button" class="plan-add" data-a="calendarAdd" aria-label="일정 추가" title="일정 추가" aria-haspopup="dialog">'+icon('plus')+'</button>')+
+        '<button data-a="planMonthShift" data-n="1" aria-label="다음 달">'+icon('right')+'</button></div></div>'+
       '<div class="plan-month"><div class="plan-weekdays" aria-hidden="true">'+headings+'</div>'+
         '<div class="plan-month-viewport"><div class="plan-month-grid">'+weeks+'</div></div></div></section>';
 }
@@ -1392,7 +1403,7 @@ function composerFields(item){
 }
 function itemForm(type,item,presentation){
   var isR=type==='routine',composer=presentation&&presentation.composer;
-  var it=item||{title:'',date:composer?dayDate:ui.date,days:[0,1,2,3,4,5,6],startDate:ui.date};
+  var it=item||{title:'',date:composer?(presentation.date||dayDate||ui.planDate):ui.date,days:[0,1,2,3,4,5,6],startDate:ui.date};
   var interval=it.repeat==='interval',days=it.days||[];
   var body=composer?composerFields(it):'<label class="fld"><span>제목</span><input name="title" maxlength="60" value="'+esc(it.title)+'" placeholder="'+(isR?'예: 스트레칭':'예: 원서 접수')+'"></label>'+
     (isR?'<label class="fld"><span>반복</span><select name="repeat" data-c="repeat"><option value="weekly">요일별</option><option value="interval"'+(interval?' selected':'')+'>일정한 간격으로</option></select></label>'+
@@ -1425,7 +1436,7 @@ function itemForm(type,item,presentation){
     }
     if(fd.get('remindAt'))o.remindAt=fd.get('remindAt');else delete o.remindAt;
     if(!item)S.items.push(o);
-    if(composer){dayDate=date;ui.planDate=date;}
+    if(composer){if(dayDate)dayDate=date;ui.planDate=date;}
   },item?function(){removeEntry(type,item.id);}:null,null,null,presentation);
 }
 function unitFields(label,selected){
@@ -1827,6 +1838,22 @@ var A={
   addRoutine:function(){itemForm('routine');},
   addPlan:function(d,pointer,trigger){
     planForm(null,{subjectId:d.subject||ui.subjectId,date:dayDate,pointer:pointer,trigger:trigger});
+  },
+  calendarAdd:function(d,pointer,trigger){
+    var date=ui.planDate;
+    if(S.calendarView!=='all'){
+      A.addCalendarEntry({kind:S.calendarView==='life'?'todo':'plan',date:date},pointer,trigger);
+      return;
+    }
+    var options=[{kind:'plan',mark:'subjects',title:'공부 계획'},{kind:'todo',mark:'task',title:'생활 할 일'}].map(function(option){
+      return '<button type="button" data-a="addCalendarEntry" data-kind="'+option.kind+'" data-date="'+esc(date)+'"><span class="section-mark">'+icon(option.mark)+'</span><span><b>'+option.title+'</b></span>'+icon('right')+'</button>';
+    }).join('');
+    openSheet('일정 추가','<div class="plan-form-date">'+icon('today')+esc(dateLabel(date))+'</div><div class="menu">'+options+'</div>',null,null,null,null,{pointer:pointer,trigger:trigger});
+  },
+  addCalendarEntry:function(d,pointer,trigger){
+    var options={date:d.date,pointer:pointer,trigger:trigger};
+    if(d.kind==='plan')planForm(null,options);
+    else if(d.kind==='todo'){options.composer=true;itemForm('todo',null,options);}
   },
   toggleCalendarPicker:function(d,pointer,trigger){
     var options=$('#calendarViewOptions');
