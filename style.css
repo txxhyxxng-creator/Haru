@@ -195,10 +195,10 @@ h2 button svg, .link svg { width: 16px; height: 16px; }
 .row.done .chk::after { content: ""; position: absolute; left: 19px; top: 15px; width: 5px; height: 9px; border: solid white; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .row-body { flex: 1; min-width: 0; min-height: 48px; padding: 4px 5px 4px 0; text-align: left; }
 .row-title { display: block; font-size: 1rem; font-weight: 625; overflow-wrap: anywhere; }
-.routine-row-icon { display: inline-flex; margin-inline-end: 6px; vertical-align: -.18em; color: var(--list-ink, var(--accent-ink)); }
-.routine-row-icon svg { width: 16px; height: 16px; }
+.item-row-icon { display: inline-flex; margin-inline-end: 6px; vertical-align: -.18em; color: var(--list-ink, var(--accent-ink)); }
+.item-row-icon svg { width: 16px; height: 16px; }
 .row.done .row-title { color: var(--sub); text-decoration: line-through; }
-.row.done .routine-row-icon { color: inherit; }
+.row.done .item-row-icon { color: inherit; }
 .row-sub { display: block; font-size: .875rem; color: var(--sub); overflow-wrap: anywhere; }
 .swipe-row { --swipe-action-width: 72px; position: relative; isolation: isolate; min-width: 0; overflow: hidden; border-radius: 14px; touch-action: pan-y; }
 .swipe-row + .swipe-row, .today-item-list { margin-top: 6px; }
@@ -438,14 +438,14 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .composer-option .note { margin-top: 5px; }
 .composer-editor-entry input { padding-inline: 10px; background: var(--surface); }
 .item-edit-tools { flex-wrap: nowrap; }
-.item-edit-tools .composer-tool { flex: 0 1 auto; justify-content: center; width: auto; min-width: 44px; min-height: 46px; max-width: 114px; gap: 5px; padding-inline: 7px; border: 1px solid var(--line); font-size: .875rem; font-weight: 650; text-align: center; }
-.item-edit-tools .composer-tool svg { width: 17px; height: 17px; }
+.item-edit-tools .composer-tool { flex: 0 1 auto; justify-content: center; width: auto; min-width: 44px; min-height: 46px; max-width: 114px; gap: 4px; padding-inline: 5px; border: 1px solid var(--line); font-size: .875rem; font-weight: 650; text-align: center; }
+.item-edit-tools .composer-tool svg { width: 16px; height: 16px; }
 .item-edit-tools .composer-tool span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.item-edit-tools .composer-tool[data-field="repeat"] span { line-height: 1.2; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
-.routine-edit-tools .composer-tool { gap: 4px; padding-inline: 5px; }
-.routine-edit-tools .composer-tool svg { width: 16px; height: 16px; }
-.routine-edit-tools .composer-tool[data-field="routineIcon"] { flex: none; max-width: 28%; }
-.routine-edit-tools .composer-tool[data-field="remindAt"] { flex: none; max-width: 29%; font-variant-numeric: tabular-nums; }
+.item-edit-tools .composer-tool:is([data-field="repeat"],[data-field="blockColor"]) span { line-height: 1.2; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+.item-edit-tools .composer-tool[data-field="blockColor"] { gap: 3px; padding-inline: 4px; }
+.item-edit-tools .composer-tool[data-field="blockColor"] svg { width: 15px; height: 15px; }
+.item-edit-tools .composer-tool:is([data-field="routineIcon"],[data-field="todoIcon"]) { flex: none; max-width: 28%; }
+.item-edit-tools .composer-tool[data-field="remindAt"] { flex: none; max-width: 29%; font-variant-numeric: tabular-nums; }
 .repeat-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .plan-composer-fields { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .plan-picker-trigger { display: flex; flex: 0 1 auto; align-items: center; gap: 6px; width: 96px; min-width: 44px; min-height: 48px; border: 1px solid var(--line); border-radius: 13px; padding: 5px 9px; color: var(--text); background: var(--surface); text-align: left; }
@@ -872,8 +872,7 @@ body.timing #toast { bottom: calc(var(--tab-h) + var(--tab-bottom) + 77px); }
   .plan-band { margin-inline: 1px; padding-inline: 1px; }
 }
 @media (max-width: 319px) {
-  .routine-edit-tools .composer-tool[data-field="routineIcon"],
-  .routine-edit-tools .composer-tool[data-field="remindAt"] { flex-shrink: 1; }
+  .item-edit-tools .composer-tool:is([data-field="routineIcon"],[data-field="todoIcon"],[data-field="remindAt"]) { flex-shrink: 1; }
 }
 @media (min-width: 650px) {
   #app { padding-top: calc(env(safe-area-inset-top) + 40px); }

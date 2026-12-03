@@ -3,7 +3,7 @@
 var LS_KEY='planner_state_v1', OWNER_KEY='planner_owner_v1', WITHDRAWAL_KEY='planner_withdrawal_v1';
 var WD=['일','월','화','수','목','금','토'];
 var CALENDAR_VIEWS=[{id:'all',title:'전체 캘린더',mark:'layers'},{id:'study',title:'공부 캘린더',mark:'subjects'},{id:'life',title:'생활 캘린더',mark:'task'}];
-var ROUTINE_ICONS={repeat:'기본',walk:'산책',dumbbell:'운동',drop:'물',pill:'영양제',subjects:'독서',
+var ITEM_ICONS={walk:'산책',dumbbell:'운동',drop:'물',pill:'영양제',subjects:'독서',
   sun:'아침',moon:'수면',leaf:'식물',broom:'청소',meal:'식사',clock:'시간'};
 var UNITS={lecture:{name:'인터넷 강의',suffix:'강',example:'예: 3~5강'},page:{name:'페이지',suffix:'p',example:'예: 20~35쪽'},chapter:{name:'단원',suffix:'단원',example:'예: 2단원 기본 개념'}};
 var LEGACY_UNITS={problem:{name:'문제 수',suffix:'문제'},round:{name:'회독 수',suffix:'회독'}};
@@ -143,7 +143,7 @@ var icons={
   trash:'<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>'
 };
 function icon(name){return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+icons[name]+'</svg>';}
-function routineIconId(id){return Object.prototype.hasOwnProperty.call(ROUTINE_ICONS,id)?id:'repeat';}
+function itemIconId(id){return Object.prototype.hasOwnProperty.call(ITEM_ICONS,id)?id:'';}
 function prefersReducedMotion(){return window.matchMedia('(prefers-reduced-motion: reduce)').matches;}
 function animateUi(el,frames,duration,options){
   if(el&&el.animate&&!prefersReducedMotion()){
@@ -565,7 +565,7 @@ function ddayText(date){var n=diffDays(date,today());return n>0?'D-'+n:(n===0?'D
 /* ---------- views ---------- */
 function rowHtml(x,opt){
   opt=opt||{};
-  var title,color,routineMark,meta=[];
+  var title,color,mark,meta=[];
   if(x.kind==='plan'){
     var s=subj(x.ref.subjectId);
     color=s.color;
@@ -579,10 +579,11 @@ function rowHtml(x,opt){
     title=x.ref.title;
     if(x.kind==='todo'){
       color=x.ref.color;
+      mark=itemIconId(x.ref.todoIcon);
       if(planEnd(x.ref)!==x.ref.date)meta.push(planDates(x.ref));
     }
     if(x.kind==='routine'){
-      routineMark=routineIconId(x.ref.routineIcon);
+      mark=itemIconId(x.ref.routineIcon);
       var st=streak(x.ref);meta.push(repeatLabel(x.ref));
       if(st>0)meta.push(st+(dailyRoutine(x.ref)?'일':'회')+' 연속');
     }
@@ -590,13 +591,13 @@ function rowHtml(x,opt){
   var id=esc(x.ref.id),kind=x.kind;
   var focusActive=isFocusTimer(),focusLabel=focusActive?'집중 스톱워치 열기':'집중 스톱워치 시작';
   var focusButton=kind==='plan'&&!opt.noPlay?'<button type="button" class="play" data-a="planFocus" data-id="'+id+'" aria-label="'+focusLabel+'" title="'+focusLabel+'" aria-haspopup="dialog">'+icon(focusActive?'stopwatch':'play')+'</button>':'';
-  var routineIcon=routineMark&&routineMark!=='repeat'?'<span class="routine-row-icon" aria-hidden="true">'+icon(routineMark)+'</span>':'';
+  var rowIcon=mark?'<span class="item-row-icon" aria-hidden="true">'+icon(mark)+'</span>':'';
   return '<div class="swipe-row" data-item-id="'+id+'" data-kind="'+kind+'"'+(opt.date?' data-date="'+esc(opt.date)+'"':'')+'>'+
     '<div '+blockAttrs('row swipe-face'+(x.done?' done':''),color)+'>'+
     (opt.sort?'<button class="task-handle" data-a="sortTask" data-id="'+id+'" aria-label="'+esc(title)+' 순서 변경" aria-haspopup="dialog">'+icon('grip')+'</button>':'')+
     '<button type="button" class="chk" data-a="toggle" data-kind="'+x.kind+'" data-id="'+esc(x.ref.id)+'"'+(opt.date?' data-date="'+esc(opt.date)+'"':'')+' aria-label="'+esc(title)+' 완료" aria-pressed="'+x.done+'"></button>'+
     '<button class="row-body" data-a="edit" data-kind="'+x.kind+'" data-id="'+esc(x.ref.id)+'">'+
-      '<span class="row-title">'+routineIcon+esc(title)+'</span>'+
+      '<span class="row-title">'+rowIcon+esc(title)+'</span>'+
       (meta.length||x.ref.remindAt?'<span class="row-sub">'+esc(meta.join(' · '))+(x.ref.remindAt?' <span class="reminder">'+icon('bell')+' '+esc(x.ref.remindAt)+'</span>':'')+'</span>':'')+
     '</button>'+
     focusButton+
@@ -1003,7 +1004,7 @@ function dayRoutineGroup(rows,date){
   var buttons=orderedDayRows(rows,'routine',date).map(function(row){
     var title=esc(row.ref.title);
     return '<button type="button" class="day-routine" data-a="toggle" data-kind="routine" data-id="'+esc(row.ref.id)+'" data-date="'+date+'" aria-label="'+title+' 완료" title="'+title+'" aria-pressed="'+row.done+'">'+
-      icon(routineIconId(row.ref.routineIcon))+(row.done?'<span class="day-routine-check" aria-hidden="true">'+icon('check')+'</span>':'')+'</button>';
+      icon(itemIconId(row.ref.routineIcon)||'repeat')+(row.done?'<span class="day-routine-check" aria-hidden="true">'+icon('check')+'</span>':'')+'</button>';
   }).join('');
   return '<section class="day-group"><h4>'+icon('repeat')+'루틴·습관</h4><div class="day-routines">'+buttons+'</div></section>';
 }
@@ -1535,17 +1536,17 @@ function todoComposer(item,ranged){
   if(!ranged)options.unshift({id:'date',label:'날짜',mark:'today',date:true,text:shortDate(item.date),body:pickerField('날짜','date','date',item.date)});
   return composerFields('<input id="quickTodoTitle" name="title" maxlength="60" autocomplete="off" enterkeyhint="done" aria-label="계획 제목" placeholder="계획을 입력하세요">','생활 계획 설정',options,'계획 저장',ranged?scheduleDateChip(item):'');
 }
-function routineIconChoices(selected){
-  var choices=Object.keys(ROUTINE_ICONS).map(function(id){
-    return '<label class="color-option"><input type="radio" name="routineIcon" value="'+id+'"'+(selected===id?' checked':'')+'>'+
-      '<span class="color-tile">'+icon(id)+'<span>'+ROUTINE_ICONS[id]+'</span></span></label>';
+function itemIconChoices(field,label,selected,defaultIcon){
+  var choices=[defaultIcon].concat(Object.keys(ITEM_ICONS)).map(function(id){
+    return '<label class="color-option"><input type="radio" name="'+field+'" value="'+id+'"'+((selected||defaultIcon)===id?' checked':'')+'>'+
+      '<span class="color-tile">'+icon(id)+'<span>'+(ITEM_ICONS[id]||'기본')+'</span></span></label>';
   }).join('');
-  return '<fieldset class="color-field"><legend class="visually-hidden">루틴 아이콘</legend><div class="color-grid">'+choices+'</div></fieldset>';
+  return '<fieldset class="color-field"><legend class="visually-hidden">'+label+'</legend><div class="color-grid">'+choices+'</div></fieldset>';
 }
 function routineIconField(value){
-  var selected=routineIconId(value);
-  return '<details class="routine-icon-picker"><summary tabindex="0"><span>아이콘</span><span class="routine-icon-current">'+icon(selected)+ROUTINE_ICONS[selected]+'</span>'+icon('down')+'</summary>'+
-    routineIconChoices(selected)+'</details>';
+  var selected=itemIconId(value);
+  return '<details class="routine-icon-picker"><summary tabindex="0"><span>아이콘</span><span class="routine-icon-current">'+icon(selected||'repeat')+(ITEM_ICONS[selected]||'기본')+'</span>'+icon('down')+'</summary>'+
+    itemIconChoices('routineIcon','루틴 아이콘',selected,'repeat')+'</details>';
 }
 function routineRepeatFields(item,editor){
   var interval=item.repeat==='interval',days=item.days||[];
@@ -1570,19 +1571,22 @@ function itemEditor(item,isR,ranged){
     body:pickerField(label,'date',field,date)};
   var reminder={id:'remindAt',label:'알림 시간',mark:'bell',text:item.remindAt||'알림',active:!!item.remindAt,
     body:pickerField(ranged?'시작일 알림 시간 (선택)':'알림 시간 (선택)','time','remindAt',item.remindAt)+reminderHint()};
+  var iconField=isR?'routineIcon':'todoIcon',iconLabel=isR?'루틴 아이콘':'생활 계획 아이콘',defaultIcon=isR?'repeat':'task';
+  var selectedIcon=itemIconId(item[iconField]);
+  var iconOption={id:iconField,label:iconLabel,mark:selectedIcon||defaultIcon,text:ITEM_ICONS[selectedIcon]||'아이콘',
+    active:!!selectedIcon,body:itemIconChoices(iconField,iconLabel,selectedIcon,defaultIcon)};
   var options;
   if(isR){
-    var mark=routineIconId(item.routineIcon);
     options=[{id:'repeat',label:'반복',mark:'repeat',text:routineEditorRepeatLabel(item)||'반복',body:routineRepeatFields(item,true)},
-      {id:'routineIcon',label:'루틴 아이콘',mark:mark,text:mark==='repeat'?'아이콘':ROUTINE_ICONS[mark],body:routineIconChoices(mark)},reminder];
+      iconOption,reminder];
   }else{
-    options=[reminder,{id:'blockColor',label:'블록 색상',mark:'palette',text:blockColorName(item.color)||'색상',
+    options=[reminder,iconOption,{id:'blockColor',label:'블록 색상',mark:'palette',text:blockColorName(item.color)||'색상',
       active:!!item.color,body:blockColorField(item.color)}];
   }
   var input='<input name="title" maxlength="60" autocomplete="off" enterkeyhint="done" aria-label="'+(isR?'루틴 제목':'계획 제목')+'" value="'+esc(item.title)+'" placeholder="'+(isR?'루틴을 입력하세요':'계획을 입력하세요')+'">';
   return composerEditor(ranged?scheduleDateChip(item,true):composerTool(dateOption),input,'저장')+
     composerPanels(ranged?options:[dateOption].concat(options))+
-    '<div class="composer-tools item-edit-tools'+(isR?' routine-edit-tools':'')+'" role="group" aria-label="'+(isR?'루틴 설정':'생활 계획 설정')+'">'+options.map(composerTool).join('')+composerDelete()+'</div>';
+    '<div class="composer-tools item-edit-tools" role="group" aria-label="'+(isR?'루틴 설정':'생활 계획 설정')+'">'+options.map(composerTool).join('')+composerDelete()+'</div>';
 }
 function itemForm(type,item,presentation){
   var isR=type==='routine',addingWithComposer=presentation&&presentation.composer;
@@ -1605,10 +1609,10 @@ function itemForm(type,item,presentation){
     var o=item?byId(S.items,item.id):{id:uid(),type:type};
     if(!o)return formError('이 항목을 찾을 수 없습니다.');
     o.title=title;
+    var iconField=isR?'routineIcon':'todoIcon',selectedIcon=itemIconId(fd.get(iconField));
+    if(selectedIcon)o[iconField]=selectedIcon;
+    else delete o[iconField];
     if(isR){
-      var routineIcon=routineIconId(fd.get('routineIcon'));
-      if(routineIcon==='repeat')delete o.routineIcon;
-      else o.routineIcon=routineIcon;
       o.startDate=startDate;o.days=selected;
       if(repeat==='interval'){o.repeat='interval';o.interval=gap;}
       else{delete o.repeat;delete o.interval;}
@@ -2439,10 +2443,11 @@ document.addEventListener('input',function(e){
 });
 document.addEventListener('change',function(e){
   var t=e.target;
-  if(t.name==='routineIcon'){
-    var selected=routineIconId(t.value),current=t.form.querySelector('.routine-icon-current');
-    if(current)current.innerHTML=icon(selected)+ROUTINE_ICONS[selected];
-    updateComposerTool(t.form,'routineIcon',selected==='repeat'?'':ROUTINE_ICONS[selected],'아이콘',selected);
+  if(t.name==='routineIcon'||t.name==='todoIcon'){
+    var selected=itemIconId(t.value),mark=selected||(t.name==='routineIcon'?'repeat':'task');
+    var current=t.form.querySelector('.routine-icon-current');
+    if(current)current.innerHTML=icon(mark)+(ITEM_ICONS[selected]||'기본');
+    updateComposerTool(t.form,t.name,ITEM_ICONS[selected],'아이콘',mark);
   }
   syncComposerTool(t);
   if(t.dataset&&t.dataset.c==='repeat'){
