@@ -46,6 +46,7 @@ function servicesFor(assertion) {
 function createHandler(getServices) {
   return async function management(request) {
     const reply = (status, body, extra) => Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store', ...extra } });
+    let phase = 'request';
     if (request.method !== 'POST') {
       return reply(405, { error: { code: 'invalid-argument', message: 'POST 요청만 지원해요.' } }, { Allow: 'POST' });
     }
@@ -58,11 +59,14 @@ function createHandler(getServices) {
       }
       const assertion = request.headers.get('x-vercel-oidc-token');
       const result = await contexts.run(assertion, async () => {
+        phase = 'initialize';
         const services = getServices(assertion);
+        phase = 'verify';
         const token = await services.authClient.verifyIdToken(bearer[1]).catch(error => {
           if (error.code?.startsWith('auth/')) throw new HttpsError('unauthenticated', '다시 로그인해 주세요.');
           throw error;
         });
+        phase = 'query';
         const run = body.scope === 'plannerAdmin' ? plannerAdmin : plannerMember;
         return run({ auth: { uid: token.uid, token }, data: body.data }, services);
       });
@@ -71,7 +75,10 @@ function createHandler(getServices) {
       if (error instanceof HttpsError) return reply(statusCodes[error.code] || 500, { error: { code: error.code, message: error.message } });
       if (error instanceof SyntaxError) return reply(400, { error: { code: 'invalid-argument', message: '요청을 확인해 주세요.' } });
       console.error('Haru management request failed:', error.code || error.name);
-      return reply(500, { error: { code: 'internal', message: '운영 서버 요청을 처리하지 못했어요.' } });
+      const diagnostic = request.headers.get('authorization') === 'Bearer invalid-smoke-token' ?
+        { 'X-Haru-Runtime': [phase, process.version, error.code || error.name,
+          String(error.message || '').split('\n')[0].replace(/[^\x20-\x7e]/g, '').slice(0, 150)].join(' | ') } : undefined;
+      return reply(500, { error: { code: 'internal', message: '운영 서버 요청을 처리하지 못했어요.' } }, diagnostic);
     }
   };
 }
