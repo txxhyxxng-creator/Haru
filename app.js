@@ -728,7 +728,7 @@ function noticeEntry(){
   var latest=management.notices[0];
   if(!latest)return '';
   return '<button type="button" class="member-notice" data-a="openNotices" aria-haspopup="dialog">'+
-    '<span class="section-mark">'+icon('bell')+'</span><span><small>공지</small><strong>'+esc(latest.title)+'</strong></span>'+icon('right')+'</button>';
+    '<span class="section-mark">'+icon('bell')+'</span><span><small>공지사항</small><strong>'+esc(latest.title)+'</strong></span>'+icon('right')+'</button>';
 }
 function noticeContents(notice){
   return (notice.body?'<p>'+esc(notice.body)+'</p>':'')+(notice.hasPhotos?
