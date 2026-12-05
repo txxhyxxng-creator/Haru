@@ -32,7 +32,7 @@ for (const asset of assets) {
 }
 
 if (process.env.VERCEL_ENV === 'production') {
-  const { verifyProductionAccess } = require('../api/management');
+  const { verifyProductionAccess } = require('../server/management.cjs');
   verifyProductionAccess(process.env.VERCEL_OIDC_TOKEN).then(() => {
     process.stdout.write('Haru management connection verified.\n');
   }).catch(error => {
