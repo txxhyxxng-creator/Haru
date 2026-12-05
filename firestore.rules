@@ -27,6 +27,10 @@ service cloud.firestore {
         allow delete: if isOwner() && accountDeleting();
       }
 
+      match /noticeSnoozes/{entryId} {
+        allow read, delete: if isOwner() && accountDeleting();
+      }
+
       match /plannerPushDevices/{deviceId} {
         function validDevice() {
           let data = request.resource.data;

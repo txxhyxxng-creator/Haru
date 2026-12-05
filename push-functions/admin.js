@@ -4,6 +4,11 @@ const { createHash } = require('node:crypto');
 const { dayNumber } = require('./schedule');
 
 const collections = { schedule: 'adminSchedule', notices: 'plannerNotices', audit: 'plannerAdminAudit' };
+const noticePhotos = 'photos';
+const noticeSnoozes = 'noticeSnoozes';
+const dayMs = 24 * 60 * 60 * 1000;
+const maxNoticePhotos = 3;
+const maxNoticePhotoBytes = 450 * 1024;
 const kinds = ['plan', 'todo', 'routine'];
 const basicUnits = ['lecture', 'page', 'chapter', 'problem', 'round'];
 const icons = ['walk', 'dumbbell', 'drop', 'pill', 'subjects', 'sun', 'moon', 'leaf', 'broom', 'meal', 'clock'];
@@ -35,6 +40,10 @@ function stateOf(data) {
     const parsed = JSON.parse(data?.json || '{}');
     return parsed && typeof parsed === 'object' ? parsed : {};
   } catch { return {}; }
+}
+function nicknameOf(data) {
+  const { nickname } = stateOf(data);
+  return typeof nickname === 'string' ? nickname.trim() : '';
 }
 function array(value) { return Array.isArray(value) ? value : []; }
 function assertAccount(data) {
@@ -70,13 +79,17 @@ async function loadMember(uid, authClient) {
     throw error;
   }
 }
-async function listMembers(search, cursor, authClient) {
+async function listMembers(search, cursor, authClient, db) {
   const term = typeof search === 'string' ? search.slice(0, 128).trim().toLowerCase() : '';
   let page = typeof cursor === 'string' && cursor.length && cursor.length <= 3000 ? cursor : undefined;
   let members = [];
   for (let i = 0; i < (term ? 5 : 1); i++) {
     const result = await authClient.listUsers(50, page);
-    members = result.users.map(accountInfo).filter(member => !term || [member.uid, member.email, member.name]
+    const refs = result.users.map(user => db.collection('users').doc(user.uid));
+    const profiles = refs.length ? await db.getAll(...refs, { fieldMask: ['json'] }) : [];
+    const nicknames = new Map(profiles.map(profile => [profile.id, nicknameOf(profile.data())]));
+    members = result.users.map(user => ({ ...accountInfo(user), nickname: nicknames.get(user.uid) || '' }))
+      .filter(member => !term || [member.nickname, member.uid, member.email, member.name]
       .some(value => value.toLowerCase().includes(term)));
     page = result.pageToken;
     if (members.length || !page) break;
@@ -111,7 +124,7 @@ async function memberCalendar(db, uid, authClient) {
     else records.set(doc.id, record);
   });
   return {
-    member: { ...accountInfo(member), nickname: typeof state.nickname === 'string' ? state.nickname : '' },
+    member: { ...accountInfo(member), nickname: nicknameOf(data) },
     subjects: array(state.subjects).filter(subject => subject?.id).map(({ id, name, unit, color }) => ({ id, name, unit, color: color || '' })),
     units: array(state.customUnits).filter(unit => unit?.id).map(({ id, name }) => ({ id, name })),
     weekStart: state.weekStart === 1 ? 1 : 0,
@@ -200,38 +213,104 @@ async function changeSchedule(db, uid, actor, data, operator, now) {
   });
 }
 
-function noticeForMember(doc) {
+function canReadNotice(notice, uid) {
+  return notice?.published === true && (notice.audience === 'all' || array(notice.recipients).includes(uid));
+}
+function snoozeRef(db, uid) {
+  return db.collection('users').doc(uid).collection(noticeSnoozes).doc('popup');
+}
+function noticeForMember(doc, snoozed, now) {
   const data = doc.data();
-  return { id: doc.id, title: data.title, body: data.body, publishedAt: data.publishedAt };
+  return { id: doc.id, title: data.title, body: data.body, publishedAt: data.publishedAt,
+    hasPhotos: array(data.photos).length > 0, showOnOpen: data.popup === true && !(snoozed[doc.id] > now) };
 }
 async function memberNotices(db, uid) {
   const collection = db.collection(collections.notices);
-  const [publicNotices, selectedNotices] = await Promise.all([
-    collection.orderBy('publicAt', 'desc').limit(50).get(), collection.where('recipients', 'array-contains', uid).get()
+  const [publicNotices, selectedNotices, preferences] = await Promise.all([
+    collection.orderBy('publicAt', 'desc').limit(50).get(), collection.where('recipients', 'array-contains', uid).get(), snoozeRef(db, uid).get()
   ]);
-  return publicNotices.docs.concat(selectedNotices.docs).filter(doc => doc.get('published') === true)
-    .map(noticeForMember).sort((a, b) => b.publishedAt - a.publishedAt).slice(0, 50);
+  const snoozed = preferences.get('until') || {};
+  const now = Date.now();
+  return publicNotices.docs.concat(selectedNotices.docs).filter(doc => canReadNotice(doc.data(), uid))
+    .map(doc => noticeForMember(doc, snoozed, now)).sort((a, b) => b.publishedAt - a.publishedAt).slice(0, 50);
+}
+async function readNoticePhotos(db, id, uid, operator) {
+  const ref = db.collection(collections.notices).doc(identifier(id));
+  return db.runTransaction(async tx => {
+    const notice = (await tx.get(ref)).data();
+    if (!notice || (!operator && !canReadNotice(notice, uid))) throw new HttpsError('not-found', '공지를 찾을 수 없어요.');
+    const photos = array(notice.photos);
+    if (!photos.length) return [];
+    const docs = await tx.getAll(...photos.map(photo => ref.collection(noticePhotos).doc(photo)));
+    const byId = new Map(docs.map(doc => [doc.id, doc.get('jpeg')]));
+    return photos.filter(id => Buffer.isBuffer(byId.get(id))).map(id => ({ id, jpeg: byId.get(id).toString('base64') }));
+  }, { readOnly: true });
+}
+async function snoozeNotice(db, id, uid) {
+  const notice = db.collection(collections.notices).doc(identifier(id));
+  const prefs = snoozeRef(db, uid);
+  return db.runTransaction(async tx => {
+    const [snapshot, account, saved] = await Promise.all([tx.get(notice), tx.get(prefs.parent.parent), tx.get(prefs)]);
+    assertAccount(account.data());
+    if (!canReadNotice(snapshot.data(), uid) || snapshot.get('popup') !== true) throw new HttpsError('not-found', '팝업 공지를 찾을 수 없어요.');
+    const now = Date.now();
+    const active = Object.fromEntries(Object.entries(saved.get('until') || {}).filter(([, time]) => time > now));
+    const until = { ...active, [id]: now + dayMs };
+    tx.set(prefs, { until });
+    return { until: until[id] };
+  });
+}
+function preparePhotos(input) {
+  if (input === undefined) return;
+  if (!Array.isArray(input) || input.length > maxNoticePhotos) invalid('사진은 최대 3장까지 첨부할 수 있어요.');
+  const photos = input.map(photo => {
+    const id = identifier(photo?.id);
+    if (photo.jpeg === undefined) return { id };
+    const jpeg = photo.jpeg;
+    if (typeof jpeg !== 'string' || jpeg.length > Math.ceil(maxNoticePhotoBytes / 3) * 4 ||
+      jpeg.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(jpeg)) invalid('사진 크기나 형식을 확인해 주세요.');
+    const bytes = Buffer.from(jpeg, 'base64');
+    if (bytes.length < 5 || bytes.length > maxNoticePhotoBytes || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff ||
+      bytes.at(-2) !== 0xff || bytes.at(-1) !== 0xd9) invalid('사진을 다시 선택해 주세요.');
+    return { id, bytes };
+  });
+  if (new Set(photos.map(photo => photo.id)).size !== photos.length) invalid('같은 사진을 중복해서 첨부할 수 없어요.');
+  return photos;
 }
 async function writeNotice(db, actor, data, now) {
   const ref = db.collection(collections.notices).doc(identifier(data.id));
   if (!['save', 'unpublish', 'remove'].includes(data.operation)) invalid('공지 작업을 확인해 주세요.');
   let fields;
+  let photos;
   if (data.operation === 'save') {
     const audience = data.audience;
     if (audience !== 'all' && audience !== 'selected') invalid('공지 대상을 선택해 주세요.');
     const recipients = audience === 'selected' ? [...new Set(array(data.recipients).map(identifier))] : [];
     if (audience === 'selected' && (!recipients.length || recipients.length > 1000)) invalid('공지 받을 회원을 선택해 주세요.');
+    const body = typeof data.body === 'string' ? data.body.trim() : '';
+    if (body.length > 5000) invalid('공지 내용은 5,000자까지 입력할 수 있어요.');
     fields = { audience, recipients, title: string(data.title, 100, '공지 제목을 입력해 주세요.'),
-      body: string(data.body, 5000, '공지 내용을 입력해 주세요.'), published: data.published === true };
+      body, published: data.published === true };
+    photos = preparePhotos(data.photos);
   }
   return db.runTransaction(async tx => {
     const previous = (await tx.get(ref)).data();
     if ((previous?.version || '') !== data.version || (!previous && data.operation !== 'save')) {
       throw new HttpsError('aborted', '공지가 바뀌었어요. 다시 불러와 주세요.');
     }
+    const before = array(previous?.photos);
+    const next = data.operation === 'remove' ? [] : photos ? photos.map(photo => photo.id) : before;
+    if (fields && !fields.body && !next.length) invalid('공지 내용을 입력하거나 사진을 첨부해 주세요.');
+    if (photos) photos.forEach(photo => {
+      if (photo.bytes) tx.set(ref.collection(noticePhotos).doc(photo.id), { jpeg: photo.bytes });
+      else if (!before.includes(photo.id)) invalid('첨부 사진을 찾을 수 없어요. 다시 선택해 주세요.');
+    });
+    before.filter(id => !next.includes(id)).forEach(id => tx.delete(ref.collection(noticePhotos).doc(id)));
     if (data.operation === 'remove') tx.delete(ref);
     else {
       const notice = { ...(fields || { ...previous, published: false }), updatedAt: Date.now() };
+      notice.popup = typeof data.popup === 'boolean' && data.operation === 'save' ? data.popup : previous?.popup === true;
+      notice.photos = next;
       notice.publishedAt = notice.published ? previous?.published && previous.publishedAt || Date.now() : 0;
       if (notice.published && notice.audience === 'all') notice.publicAt = notice.publishedAt;
       else delete notice.publicAt;
@@ -247,7 +326,7 @@ async function plannerAdmin(request, { db, authClient, now }) {
   const actor = await checkOperator(request.auth, authClient);
   const data = request.data || {};
   switch (data.action) {
-    case 'members': return listMembers(data.search, data.cursor, authClient);
+    case 'members': return listMembers(data.search, data.cursor, authClient, db);
     case 'calendar': return memberCalendar(db, data.uid, authClient);
     case 'schedule': {
       const member = await loadMember(data.uid, authClient);
@@ -266,6 +345,7 @@ async function plannerAdmin(request, { db, authClient, now }) {
         next: snapshot.size === 50 ? snapshot.docs[49].id : '' };
     }
     case 'notice': return writeNotice(db, actor, data, now);
+    case 'noticePhotos': return readNoticePhotos(db, data.id, actor, true);
     default: invalid('관리 작업을 확인해 주세요.');
   }
 }
@@ -275,6 +355,8 @@ async function plannerMember(request, { db }) {
   const uid = request.auth.uid;
   const data = request.data || {};
   if (data.action === 'notices') return memberNotices(db, uid);
+  if (data.action === 'noticePhotos') return readNoticePhotos(db, data.id, uid, false);
+  if (data.action === 'snoozeNotice') return snoozeNotice(db, data.id, uid);
   if (data.action === 'schedule') return changeSchedule(db, uid, uid, data, false);
   invalid('요청을 확인해 주세요.');
 }

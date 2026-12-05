@@ -45,6 +45,7 @@ var fb={ready:false,checked:false,user:null,doc:null,unsub:null,timer:null,synci
 var push={enabled:false,busy:false};
 var management={operator:false,checked:false,records:Object.create(null),notices:[],noticeRequest:0,unsubscribe:null};
 var functionSdk;
+var noticePhotoObserver;
 
 /* ---------- helpers ---------- */
 function $(s){return document.querySelector(s);}
@@ -209,15 +210,18 @@ function plannerCall(name,payload){
 }
 function refreshNotices(force){
   var user=fb.user;
-  if(!user||!managementEnabled()||fb.deleting||fb.withdrawing)return;
-  var request=Date.now();
-  if(!force&&request-management.noticeRequest<60000)return;
-  management.noticeRequest=request;
+  if(!user||!managementEnabled()||fb.deleting||fb.withdrawing||adminRoute())return;
+  var now=Date.now();
+  if(!force&&now-management.noticeRequest<60000)return;
+  management.noticeRequest=now;
+  var request=++management.noticeSequence;
   plannerCall('plannerMember',{action:'notices'}).then(function(notices){
-    if(fb.user!==user||management.noticeRequest!==request)return;
-    if(JSON.stringify(management.notices)===JSON.stringify(notices))return;
+    if(fb.user!==user||management.noticeSequence!==request)return;
+    var changed=JSON.stringify(management.notices)!==JSON.stringify(notices);
     management.notices=notices;
-    if(ui.tab==='today'&&$('#modal').hidden&&!adminRoute())render();
+    management.noticeReady=true;
+    if(changed&&ui.tab==='today'&&$('#modal').hidden)render();
+    else showOpeningNotice();
   }).catch(function(){});
 }
 function cachedSchedule(uid){
@@ -233,7 +237,8 @@ function rememberSchedule(uid){
 }
 function observeManagement(user){
   if(management.unsubscribe)management.unsubscribe();
-  management={operator:false,checked:false,records:Object.create(null),notices:[],noticeRequest:0,unsubscribe:null};
+  management={operator:false,checked:false,records:Object.create(null),notices:[],noticeRequest:0,noticeSequence:0,
+    noticeReady:false,noticeOpening:true,unsubscribe:null};
   if(!user){try{localStorage.removeItem(MANAGEMENT_KEY);}catch(e){}return;}
   if(!managementEnabled())return;
   management.records=cachedSchedule(user.uid);
@@ -443,7 +448,8 @@ function finishWithdrawal(result){
   }).then(function(){
     fb.deleting=true;clearAccountCopy(user.uid);
     return deleteAccountCollection(ref,'plannerPushDevices').then(function(){
-      return managementEnabled()?deleteAccountCollection(ref,'adminSchedule'):null;
+      if(!managementEnabled())return;
+      return deleteAccountCollection(ref,'adminSchedule').then(function(){return deleteAccountCollection(ref,'noticeSnoozes');});
     });
   }).then(function(){
     return user.delete();
@@ -723,6 +729,45 @@ function noticeEntry(){
   if(!latest)return '';
   return '<button type="button" class="member-notice" data-a="openNotices" aria-haspopup="dialog">'+
     '<span class="section-mark">'+icon('bell')+'</span><span><small>공지</small><strong>'+esc(latest.title)+'</strong></span>'+icon('right')+'</button>';
+}
+function noticeContents(notice){
+  return (notice.body?'<p>'+esc(notice.body)+'</p>':'')+(notice.hasPhotos?
+    '<div class="notice-gallery" data-notice-gallery="'+esc(notice.id)+'" data-title="'+esc(notice.title)+'" role="group" aria-label="첨부 사진" aria-busy="true"><span class="sm">사진 불러오는 중</span></div>':'');
+}
+function fillNoticeGallery(gallery){
+  var user=fb.user;
+  plannerCall('plannerMember',{action:'noticePhotos',id:gallery.dataset.noticeGallery}).then(function(photos){
+    if(!gallery.isConnected||user!==fb.user)return;
+    gallery.innerHTML=photos.map(function(photo,index){
+      return '<img loading="lazy" decoding="async" src="data:image/jpeg;base64,'+esc(photo.jpeg)+'" alt="'+esc(gallery.dataset.title)+' 첨부 사진 '+(index+1)+'">';
+    }).join('');
+    gallery.hidden=!photos.length;
+  }).catch(function(){
+    if(gallery.isConnected&&user===fb.user)gallery.innerHTML='<span class="sm">첨부 사진을 불러오지 못했어요.</span>';
+  }).then(function(){gallery.setAttribute('aria-busy','false');});
+}
+function watchNoticeGalleries(lazy){
+  var galleries=$('#modal').querySelectorAll('[data-notice-gallery]');
+  if(!galleries.length)return;
+  if(!lazy||!window.IntersectionObserver){Array.prototype.forEach.call(galleries,fillNoticeGallery);return;}
+  noticePhotoObserver=new IntersectionObserver(function(entries,observer){
+    entries.forEach(function(entry){
+      if(entry.isIntersecting){observer.unobserve(entry.target);fillNoticeGallery(entry.target);}
+    });
+  },{root:$('#modal .sheet'),rootMargin:'72px'});
+  Array.prototype.forEach.call(galleries,function(gallery){noticePhotoObserver.observe(gallery);});
+}
+function showOpeningNotice(){
+  if(!management.noticeOpening||!management.noticeReady||!fb.user||fb.loading||fb.deleting||fb.withdrawing||needsProfile()||
+     document.hidden||adminRoute()||!$('#modal').hidden||dayDate)return;
+  management.noticeOpening=false;
+  var notice=management.notices.find(function(item){return item.showOnOpen;});
+  if(!notice)return;
+  var heading='<span class="section-mark">'+icon('bell')+'</span><span class="notice-popup-title">'+esc(notice.title)+'</span>';
+  var actions='<div class="sheet-foot notice-popup-actions"><button type="button" class="btn" data-a="snoozeNotice" data-id="'+esc(notice.id)+'">24시간 보지 않기</button>'+
+    '<button type="button" class="btn primary" data-a="closeSheet">닫기</button></div>';
+  openSheet(heading,'<div class="notice-popup-content">'+noticeContents(notice)+'</div>'+actions,null,null,null,{noticePopup:true,pointer:true,trigger:$('.member-notice')});
+  watchNoticeGalleries(false);
 }
 function viewToday(){
   var date=ui.date,td=today(),t=tasksFor(date);
@@ -1068,7 +1113,7 @@ function render(){
       tb.style.setProperty('--active-tab',i);
     }else b.removeAttribute('aria-current');
   });
-  renderTimer();renderDay();renderFocusPanel();
+  renderTimer();renderDay();renderFocusPanel();showOpeningNotice();
 }
 var screenMotion;
 function renderScreen(pointer){
@@ -1199,6 +1244,7 @@ function coverDay(covered,motion){
 }
 function clearSheet(m){
   var wasFocus=!!m.querySelector('#focusPanel');
+  if(noticePhotoObserver){noticePhotoObserver.disconnect();noticePhotoObserver=null;}
   clearPhoneCheck();
   m.hidden=true;m.innerHTML='';m.classList.remove('sheet-closing','sheet-over-day');sheetDel=null;
   syncModalAccess();
@@ -1222,11 +1268,12 @@ function closeSheet(pointer){
   var backdrop=m.querySelector('.sheet-bg'),start=window.getComputedStyle(sheet);
   var composer=sheet.classList.contains('schedule-composer');
   var editing=sheet.classList.contains('editing-composer'),calendar=sheet.classList.contains('calendar-sheet');
+  var notice=sheet.classList.contains('notice-popup');
   var duration=editing?175:calendar?195:160;
-  var exitTransform=composer?(editing?'scale(.99)':'scale(.98)'):'translateY('+(calendar?27:24)+'px)';
+  var exitTransform=notice?'translateY(5px) scale(.985)':composer?(editing?'scale(.99)':'scale(.98)'):'translateY('+(calendar?27:24)+'px)';
   coverDay(false,true);
   var exit=animateUi(sheet,[
-    {transform:start.transform,opacity:start.opacity},{transform:exitTransform,opacity:calendar||composer?0:.78}
+    {transform:start.transform,opacity:start.opacity},{transform:exitTransform,opacity:calendar||composer||notice?0:.78}
   ],duration,{fill:'forwards'});
   animateUi(backdrop,[{opacity:window.getComputedStyle(backdrop).opacity},{opacity:0}],duration,{fill:'forwards'});
   sheet.classList.remove('sheet-enter');
@@ -1252,6 +1299,7 @@ function openSheet(title,body,onSubmit,onDelete,afterSave,presentation){
   clearPhoneCheck();
   sheetDel=onDelete||null;
   var composer=presentation&&presentation.composer;
+  var noticePopup=presentation&&presentation.noticePopup;
   var pickerPanels=composer&&presentation.pickerPanels,editing=composer&&onDelete;
   var pointer=presentation&&presentation.pointer!==undefined?presentation.pointer:!(active&&active.matches(':focus-visible'));
   var animate=pointer&&!prefersReducedMotion();
@@ -1261,7 +1309,7 @@ function openSheet(title,body,onSubmit,onDelete,afterSave,presentation){
   m.classList.toggle('sheet-over-day',!!dayDate);
   m.classList.remove('sheet-closing');
   var heading='<h3 id="sheetTitle" tabindex="-1"'+(composer?' class="visually-hidden"':'')+'>'+title+'</h3>';
-  var close='<button type="button" class="x" data-a="closeSheet" aria-label="닫기">'+icon('close')+'</button>';
+  var close=noticePopup?'':'<button type="button" class="x" data-a="closeSheet" aria-label="닫기">'+icon('close')+'</button>';
   var confirmation=presentation&&presentation.confirmLabel;
   var cancel=confirmation?'<button type="button" class="btn" data-a="closeSheet">취소</button>':'';
   var extra=onDelete?'<button type="button" class="btn danger" data-a="sheetDelete">삭제</button>':'';
@@ -1272,7 +1320,7 @@ function openSheet(title,body,onSubmit,onDelete,afterSave,presentation){
     foot;
   m.innerHTML='<div class="sheet-bg'+(enter?' sheet-bg-enter':'')+'" data-a="closeSheet"></div>'+
     (composer?'<div class="composer-area">':'')+'<form class="sheet'+(composer?' schedule-composer':'')+(editing?' editing-composer':'')+(pickerPanels?' plan-compose':'')+
-    (calendar?' calendar-sheet':'')+(enter||composerEnter?' sheet-enter':'')+'" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" novalidate>'+
+    (noticePopup?' notice-popup':calendar?' calendar-sheet':'')+(enter||composerEnter?' sheet-enter':'')+'" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" novalidate>'+
     (pickerPanels?pickerPanels+'<div class="composer-card">'+content+'</div>':content)+'</form>'+(composer?'</div>':'');
   m.hidden=false;
   syncModalAccess();
@@ -2300,9 +2348,26 @@ function openCalendarAdd(date,endDate,pointer,trigger){
 var A={
   openNotices:function(d,pointer,trigger){
     var notices=management.notices.map(function(notice){
-      return '<article class="member-notice-article"><h3>'+esc(notice.title)+'</h3><span class="sm">'+esc(dateLabel(ymd(new Date(notice.publishedAt))))+'</span><p>'+esc(notice.body)+'</p></article>';
+      return '<article class="member-notice-article"><h3>'+esc(notice.title)+'</h3><span class="sm">'+esc(dateLabel(ymd(new Date(notice.publishedAt))))+'</span>'+noticeContents(notice)+'</article>';
     }).join('');
     openSheet('공지사항',notices||'<div class="empty">게시된 공지가 없어요.</div>',null,null,null,{pointer:pointer,trigger:trigger});
+    watchNoticeGalleries(true);
+  },
+  snoozeNotice:function(d,pointer,trigger){
+    var user=fb.user;
+    trigger.disabled=true;
+    plannerCall('plannerMember',{action:'snoozeNotice',id:d.id}).then(function(){
+      if(fb.user!==user)return;
+      ++management.noticeSequence;
+      var notice=byId(management.notices,d.id);
+      if(notice)notice.showOnOpen=false;
+      if(trigger.isConnected)closeSheet(pointer);
+      toast('24시간 동안 이 공지 팝업을 숨겼어요.');
+    }).catch(function(error){
+      if(!trigger.isConnected)return;
+      if(error.code==='functions/not-found'){closeSheet(pointer);return;}
+      trigger.disabled=false;toast('24시간 숨김을 저장하지 못했어요. 다시 시도해 주세요.');
+    });
   },
   tab:function(d,pointer){
     var changed=ui.tab!==d.tab;
@@ -2686,7 +2751,8 @@ document.addEventListener('change',function(e){
 document.addEventListener('visibilitychange',function(){
   if(document.hidden){if(fb.doc&&fb.timer){pushNow();}}
   else{
-    followToday();refreshPush();refreshNotices();
+    followToday();refreshPush();
+    if(!$('#modal .notice-popup')){management.noticeOpening=true;management.noticeReady=false;refreshNotices(true);}
     if($('#modal').hidden)render();else if($('#focusPanel'))renderFocusPanel();else updateTimerClocks();
   }
 });

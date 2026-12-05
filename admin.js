@@ -4,9 +4,39 @@
   var workspace;
   var labels = { plan: '학습 계획', todo: '생활 계획', routine: '루틴', notice: '공지' };
   var operations = { create: '추가', edit: '수정', remove: '삭제', save: '게시', unpublish: '게시 내림' };
+  var photoLimit = 3;
+  var photoBytes = 450 * 1024;
 
   function key() {
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
+  }
+
+  function photoJPEG(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file.size || file.size > 30 * 1024 * 1024 || file.type === 'image/svg+xml') {
+        reject(new Error('30MB 이하의 사진을 선택해 주세요.')); return;
+      }
+      var url = URL.createObjectURL(file), image = new Image();
+      function unreadable() { reject(new Error('사진을 열 수 없어요. JPG, PNG 또는 WebP 사진을 선택해 주세요.')); }
+      image.onerror = function () { URL.revokeObjectURL(url); unreadable(); };
+      image.onload = function () {
+        URL.revokeObjectURL(url);
+        try {
+          var canvas = document.createElement('canvas'), context = canvas.getContext('2d');
+          var longest = Math.max(image.naturalWidth, image.naturalHeight);
+          for (var size = Math.min(1440, longest); size >= Math.min(280, longest); size = Math.floor(size * .75)) {
+            canvas.width = Math.max(1, Math.round(image.naturalWidth * size / longest));
+            canvas.height = Math.max(1, Math.round(image.naturalHeight * size / longest));
+            context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
+            context.drawImage(image, 0, 0, canvas.width, canvas.height);
+            var jpeg = canvas.toDataURL('image/jpeg', .84).split(',')[1];
+            if (jpeg && jpeg.length * 3 / 4 <= photoBytes) { resolve(jpeg); return; }
+          }
+        } catch (error) { unreadable(); return; }
+        reject(new Error('첨부할 사진 크기를 줄이지 못했어요. 다른 사진을 선택해 주세요.'));
+      };
+      image.src = url;
+    });
   }
 
   function mount(root, operator, api, helpers) {
@@ -17,13 +47,14 @@
     var esc = helpers.esc;
     var dialog = null;
     var trigger = null;
-    var recipientPicker;
+    var recipientPicker, photoPicker;
     var units = helpers.units;
     root.innerHTML = '<div class="admin-panel"></div>';
     var panel = root.firstElementChild;
+    var main = panel.appendChild(document.createElement('div'));
     workspace = { operator: operator, element: panel };
 
-    function memberName(member) { return member.nickname || member.name || member.email || member.uid; }
+    function memberName(member) { return member.nickname || '닉네임 미등록'; }
     function providerName(provider) { return provider === 'google.com' ? 'Google' : /^oidc\.kakao/.test(provider) ? '카카오' : '계정'; }
     function identity(member) { return member.providers.map(providerName).join(' · ') || '계정'; }
     function timeLabel(value) {
@@ -43,7 +74,7 @@
         if (error.code === 'functions/permission-denied' || error.code === 'functions/unauthenticated') {
           closeDialog(false);
           state.members = []; state.calendar = null; state.notices = []; state.audit = [];
-          panel.innerHTML = '<div class="admin-access"><h1>관리자 패널</h1><p>관리자 권한을 확인할 수 없어요.</p><a href="/" class="btn">하루로 돌아가기</a></div>';
+          main.innerHTML = '<div class="admin-access"><h1>관리자 패널</h1><p>관리자 권한을 확인할 수 없어요.</p><a href="/" class="btn">하루로 돌아가기</a></div>';
           state.denied = true;
         }
         throw error;
@@ -60,7 +91,7 @@
       }).join('') + '</nav>';
       var status = state.issue ? '<p class="admin-alert" role="alert">' + esc(state.issue) + '</p>' :
         state.message ? '<p class="admin-status" role="status">' + esc(state.message) + '</p>' : '';
-      panel.innerHTML = heading + nav + status + (state.tab === 'members' ? membersView() : state.tab === 'notices' ? noticesView() : auditView());
+      main.innerHTML = heading + nav + status + (state.tab === 'members' ? membersView() : state.tab === 'notices' ? noticesView() : auditView());
     }
 
     function membersView() {
@@ -71,7 +102,7 @@
           esc(member.email && member.email !== memberName(member) ? member.email : identity(member)) + '</small></span>' + icon('right') + '</button>';
       }).join('');
       var aside = '<aside class="admin-card admin-members"><h2>회원 목록</h2><form class="admin-search" data-admin-form="members">' +
-        '<input type="search" name="search" maxlength="128" aria-label="회원 이름, 이메일, 계정 ID로 검색" placeholder="이름, 이메일 또는 계정 ID" value="' + esc(state.query) + '">' +
+        '<input type="search" name="search" maxlength="128" aria-label="회원 닉네임, 이메일, 계정 ID로 검색" placeholder="닉네임, 이메일 또는 계정 ID" value="' + esc(state.query) + '">' +
         '<button type="submit" class="btn">검색</button></form>' +
         '<div class="admin-member-list">' + (rows || '<p class="admin-empty">' + (state.pending === 'members' ? '회원을 불러오는 중이에요.' : '표시할 회원이 없어요.') + '</p>') + '</div>' +
         (state.next ? action('moreMembers', '회원 더 보기', undefined, 'btn admin-more') : '') + '</aside>';
@@ -161,7 +192,7 @@
     function closeDialog(restore) {
       if (!dialog) return;
       var old = dialog;
-      dialog = null; recipientPicker = null;
+      dialog = null; recipientPicker = null; photoPicker = null;
       old.close(); old.remove();
       if (restore && trigger && trigger.isConnected) trigger.focus({ preventScroll: true });
       trigger = null;
@@ -264,6 +295,8 @@
     function noticesView() {
       var rows = state.notices.map(function (notice) {
         var meta = (notice.audience === 'all' ? '전체 회원' : '선택한 회원 ' + notice.recipients.length + '명') + ' · ' + (notice.published ? '게시 중' : '게시 종료');
+        if (notice.photos && notice.photos.length) meta += ' · 사진 ' + notice.photos.length + '장';
+        if (notice.popup) meta += ' · 시작 팝업';
         return '<button type="button" class="admin-schedule-row" data-admin="editNotice" data-value="' + esc(notice.id) + '">' +
           '<span class="section-mark">' + icon('bell') + '</span><span><strong>' + esc(notice.title) + '</strong><small>' + esc(meta) + '</small></span>' + icon('right') + '</button>';
       }).join('');
@@ -285,21 +318,73 @@
       var value = notice || { id: key(), audience: 'all', recipients: [], version: '' };
       openDialog(notice ? '공지 수정' : '공지 작성', '<form data-admin-form="notice" data-id="' + esc(value.id) + '" data-version="' + esc(value.version) + '">' +
         input('title', '제목', value.title, 'text', 100) + '<label class="fld"><span>내용</span><textarea name="body" maxlength="5000" rows="4">' + esc(value.body) + '</textarea></label>' +
+        '<section class="admin-photo-field" aria-label="공지 사진"><div class="admin-photo-tools"><label class="btn admin-photo-button">' + icon('plus') +
+        '<span>사진 첨부</span><input class="visually-hidden" type="file" name="noticePhotos" aria-label="사진 첨부" accept="image/*" multiple></label><span data-photo-count></span></div>' +
+        '<div class="admin-photo-grid" data-photo-grid></div><p class="sm" data-photo-status role="status" hidden></p></section>' +
+        '<label class="admin-check admin-notice-popup-check"><input type="checkbox" name="popup"' + (value.popup ? ' checked' : '') +
+        '><span>앱을 열 때 팝업으로 표시</span></label>' +
         select('audience', '공지 대상', option('all', '전체 회원', value.audience) + option('selected', '선택한 회원', value.audience)) +
         '<div class="admin-recipients" data-recipients' + (value.audience === 'all' ? ' hidden' : '') + '><div class="admin-section-head"><strong data-recipient-count></strong></div>' +
-        '<div class="admin-search"><input type="search" name="recipientSearch" aria-label="공지 받을 회원 검색" placeholder="이름, 이메일 또는 계정 ID">' + action('searchRecipients', '검색') + '</div>' +
+        '<div class="admin-search"><input type="search" name="recipientSearch" aria-label="공지 받을 회원 검색" placeholder="닉네임, 이메일 또는 계정 ID">' + action('searchRecipients', '검색') + '</div>' +
         '<div data-recipient-results></div></div><div class="admin-dialog-actions">' +
         (notice && notice.published ? action('unpublish', '게시 내리기') : '') + '<button type="submit" class="btn primary">' +
         (notice && notice.published ? '변경 저장' : '게시하기') + '</button></div></form>', element);
-      recipientPicker = { selected: new Set(value.recipients), members: [], query: '', next: '', loading: false };
+      recipientPicker = { selected: new Set(value.recipients), members: [], known: new Map(), query: '', next: '', loading: false };
+      var picker = { items: (value.photos || []).map(function (id) { return { id: id }; }), waiting: false, issue: '' };
+      photoPicker = picker;
+      renderNoticePhotos();
+      if (picker.items.length) request({ action: 'noticePhotos', id: value.id }).then(function (photos) {
+        if (photoPicker !== picker) return;
+        photos.forEach(function (photo) {
+          var item = picker.items.find(function (entry) { return entry.id === photo.id; });
+          if (item) item.preview = photo.jpeg;
+        });
+        renderNoticePhotos();
+      }).catch(function () {
+        if (photoPicker === picker) { picker.issue = '첨부 사진 미리보기를 불러오지 못했어요.'; renderNoticePhotos(); }
+      });
       if (value.audience === 'selected') loadRecipients(false);
+    }
+    function renderNoticePhotos() {
+      var picker = photoPicker;
+      var status = dialog.querySelector('[data-photo-status]');
+      var input = dialog.querySelector('[name="noticePhotos"]');
+      var full = picker.items.length >= photoLimit;
+      input.disabled = full || picker.waiting;
+      dialog.querySelector('.admin-photo-button').classList.toggle('disabled', input.disabled);
+      dialog.querySelector('[data-photo-count]').textContent = picker.items.length + ' / ' + photoLimit + '장';
+      status.textContent = picker.waiting ? '사진을 준비하고 있어요.' : picker.issue;
+      status.hidden = !status.textContent;
+      dialog.querySelector('[data-photo-grid]').innerHTML = picker.items.map(function (item, index) {
+        var jpeg = item.preview || item.jpeg;
+        return '<div class="admin-photo">' + (jpeg ? '<img src="data:image/jpeg;base64,' + esc(jpeg) + '" alt="첨부 사진 ' + (index + 1) + '">' :
+          '<span>사진 ' + (index + 1) + '</span>') + '<button type="button" aria-label="사진 ' + (index + 1) + ' 삭제" data-admin="removePhoto" data-value="' + esc(item.id) + '">' + icon('close') + '</button></div>';
+      }).join('');
+    }
+    function addNoticePhotos(input) {
+      var picker = photoPicker, files = Array.from(input.files);
+      input.value = '';
+      if (!files.length || picker.waiting) return;
+      if (files.length + picker.items.length > photoLimit) {
+        picker.issue = '사진은 최대 ' + photoLimit + '장까지 첨부할 수 있어요.'; renderNoticePhotos(); return;
+      }
+      picker.waiting = true; picker.issue = ''; renderNoticePhotos();
+      files.reduce(function (queue, file) {
+        return queue.then(function () {
+          if (photoPicker !== picker) return;
+          return photoJPEG(file).then(function (jpeg) { picker.items.push({ id: key(), jpeg: jpeg }); }, function (error) { picker.issue = error.message; });
+        });
+      }, Promise.resolve()).then(function () {
+        if (photoPicker !== picker) return;
+        picker.waiting = false; renderNoticePhotos();
+      });
     }
     function renderRecipients() {
       var picker = recipientPicker;
       dialog.querySelector('[data-recipient-count]').textContent = '선택한 회원 ' + picker.selected.size + '명';
-      var known = new Map(picker.members.concat(state.members).map(function (member) { return [member.uid, member]; }));
+      state.members.forEach(function (member) { picker.known.set(member.uid, member); });
       var removed = Array.from(picker.selected).map(function (id) {
-        var member = known.get(id), name = member ? memberName(member) : id;
+        var member = picker.known.get(id), name = member ? memberName(member) : '선택한 회원';
         return action('dropRecipient', esc(name) + ' 선택 해제', id, 'btn admin-recipient-chip', 'close');
       }).join('');
       var rows = picker.members.map(function (member) {
@@ -319,6 +404,7 @@
       renderRecipients();
       request({ action: 'members', search: picker.query, cursor: append ? picker.next : '' }).then(function (result) {
         if (!dialog || picker !== recipientPicker || ticket !== picker.ticket) return;
+        result.members.forEach(function (member) { picker.known.set(member.uid, member); });
         picker.members = picker.members.concat(result.members); picker.next = result.next; picker.loading = false; renderRecipients();
       }).catch(function (error) {
         if (!dialog || picker !== recipientPicker || ticket !== picker.ticket) return;
@@ -327,11 +413,13 @@
     }
     function saveNotice(form, unpublish) {
       if (dialog.getAttribute('aria-busy') === 'true') return;
+      if (!unpublish && photoPicker.waiting) { showError('사진을 준비한 뒤 게시할 수 있어요.'); return; }
       var data = new FormData(form), audience = data.get('audience');
       if (unpublish && !window.confirm('이 공지를 내릴까요?')) return;
       if (!unpublish && audience === 'selected' && !recipientPicker.selected.size) { showError('공지 받을 회원을 선택해 주세요.'); return; }
       submit({ action: 'notice', operation: unpublish ? 'unpublish' : 'save', id: form.dataset.id, version: form.dataset.version,
-        title: data.get('title'), body: data.get('body'), audience: audience, recipients: Array.from(recipientPicker.selected), published: true },
+        title: data.get('title'), body: data.get('body'), audience: audience, recipients: Array.from(recipientPicker.selected), published: true,
+        popup: data.has('popup'), photos: photoPicker.items.map(function (photo) { return { id: photo.id, jpeg: photo.jpeg }; }) },
       function () { loadNotices(unpublish ? '공지를 내렸어요.' : '공지를 저장했어요.'); });
     }
 
@@ -385,7 +473,8 @@
     panel.addEventListener('change', function (event) {
       var field = event.target;
       if (!dialog || !field.form) return;
-      if (field.name === 'kind') scheduleForm(null, field.value, trigger);
+      if (field.name === 'noticePhotos') addNoticePhotos(field);
+      else if (field.name === 'kind') scheduleForm(null, field.value, trigger);
       else if (field.name === 'subjectId') dialog.querySelector('[data-subject-name]').hidden = !!field.value;
       else if (field.name === 'repeat') dialog.querySelectorAll('[data-repeat]').forEach(function (group) { group.hidden = group.dataset.repeat !== field.value; });
       else if (field.name === 'audience') {
@@ -443,6 +532,11 @@
           if (notice) noticeForm(notice, control);
           break;
         case 'unpublish': saveNotice(control.form, true); break;
+        case 'removePhoto':
+          photoPicker.items = photoPicker.items.filter(function (photo) { return photo.id !== value; });
+          photoPicker.issue = ''; renderNoticePhotos();
+          dialog.querySelector('[name="noticePhotos"]').focus({ preventScroll: true });
+          break;
         case 'moreNotices': if (state.pending !== 'notices') loadNotices('', true); break;
         case 'searchRecipients': recipientPicker.query = control.form.elements.recipientSearch.value.trim(); loadRecipients(false); break;
         case 'moreRecipients': loadRecipients(true); break;
