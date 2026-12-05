@@ -1,10 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "",
+  "installCommand": "npm ci --omit=dev",
   "buildCommand": "node scripts/prepare-vercel.cjs",
   "outputDirectory": "dist/vercel",
   "rewrites": [
+    { "source": "/admin", "destination": "/index.html" },
     {
       "source": "/__/auth/:path*",
       "destination": "https://haru-99ebe.firebaseapp.com/__/auth/:path*"

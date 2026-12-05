@@ -7,6 +7,8 @@ const assets = [
   'index.html',
   'style.css',
   'app.js',
+  'admin.css',
+  'admin.js',
   'sw.js',
   'manifest.webmanifest',
   'firebase-config.js',
@@ -27,4 +29,14 @@ for (const asset of assets) {
   const target = join(output, asset);
   mkdirSync(dirname(target), { recursive: true });
   copyFileSync(join(root, asset), target);
+}
+
+if (process.env.VERCEL_ENV === 'production') {
+  const { verifyProductionAccess } = require('../api/management');
+  verifyProductionAccess(process.env.VERCEL_OIDC_TOKEN).then(() => {
+    process.stdout.write('Haru management connection verified.\n');
+  }).catch(error => {
+    process.stderr.write('Haru management connection failed: ' + (error.code || error.name) + '\n');
+    process.exitCode = 1;
+  });
 }

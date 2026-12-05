@@ -1,15 +1,31 @@
 'use strict';
 
 const { initializeApp } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
 const { FieldValue, getFirestore } = require('firebase-admin/firestore');
 const { defineJsonSecret } = require('firebase-functions/params');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { HttpsError, onCall } = require('firebase-functions/v2/https');
 const { warn } = require('firebase-functions/logger');
 const webPush = require('web-push');
 const { dueReminders, validSubscription } = require('./reminders');
+const admin = require('./admin');
 
 initializeApp();
 const db = getFirestore();
+const services = { db, authClient: getAuth(), now: FieldValue.serverTimestamp };
+
+function callable(handler) {
+  return onCall(async request => {
+    try { return await handler(request, services); }
+    catch (error) {
+      if (error instanceof admin.HttpsError) throw new HttpsError(error.code, error.message);
+      throw error;
+    }
+  });
+}
+exports.plannerAdmin = callable(admin.plannerAdmin);
+exports.plannerMember = callable(admin.plannerMember);
 const vapid = defineJsonSecret('PLANNER_VAPID');
 const day = 86400000;
 

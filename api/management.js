@@ -1,0 +1,87 @@
+'use strict';
+
+const { AsyncLocalStorage } = require('node:async_hooks');
+const { initializeApp } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
+const { Firestore, FieldValue } = require('@google-cloud/firestore');
+const { GoogleAuth, IdentityPoolClient } = require('google-auth-library');
+const { plannerAdmin, plannerMember, HttpsError } = require('../push-functions/admin');
+
+const projectId = 'haru-99ebe';
+const audience = '//iam.googleapis.com/projects/212667844635/locations/global/workloadIdentityPools/haru-vercel/providers/';
+const issuers = new Map([['https://oidc.vercel.com/bar-tail', 'vercel-team'], ['https://oidc.vercel.com', 'vercel-global']]);
+const contexts = new AsyncLocalStorage();
+const clients = new Map();
+const statusCodes = { 'invalid-argument': 400, unauthenticated: 401, 'permission-denied': 403, 'not-found': 404, aborted: 409,
+  'failed-precondition': 400, unavailable: 503 };
+
+function servicesFor(assertion) {
+  let provider;
+  try { provider = issuers.get(JSON.parse(Buffer.from(assertion.split('.')[1], 'base64url')).iss); }
+  catch { throw new HttpsError('unavailable', '운영 서버를 연결할 수 없어요.'); }
+  if (!provider) throw new HttpsError('unavailable', '운영 서버를 연결할 수 없어요.');
+  if (!clients.has(provider)) {
+    // Select the provider by issuer. Google validates the signature, subject, audience and deployment environment.
+    const exchange = new IdentityPoolClient({
+      audience: audience + provider,
+      subject_token_type: 'urn:ietf:params:oauth:token-type:jwt',
+      token_url: 'https://sts.googleapis.com/v1/token',
+      scopes: ['https://www.googleapis.com/auth/cloud-platform'],
+      subject_token_supplier: { getSubjectToken: async () => contexts.getStore() }
+    });
+    const cloudAuth = new GoogleAuth({ authClient: exchange, projectId });
+    const db = new Firestore({ auth: cloudAuth, projectId, preferRest: true });
+    const authClient = getAuth(initializeApp({ projectId, credential: {
+      async getAccessToken() {
+        const { token } = await exchange.getAccessToken();
+        const expires = exchange.credentials.expiry_date;
+        return { access_token: token, expires_in: Math.max(1, Math.floor((expires - Date.now()) / 1000)) };
+      }
+    } }, provider));
+    clients.set(provider, { authClient, db, now: FieldValue.serverTimestamp });
+  }
+  return clients.get(provider);
+}
+
+function createHandler(getServices) {
+  return async function management(req, res) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      return res.status(405).json({ error: { code: 'invalid-argument', message: 'POST 요청만 지원해요.' } });
+    }
+    try {
+      const bearer = /^Bearer ([^\s]+)$/.exec(req.headers.authorization || '');
+      if (!bearer) throw new HttpsError('unauthenticated', '먼저 로그인해 주세요.');
+      const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+      if (!body || (body.scope !== 'plannerAdmin' && body.scope !== 'plannerMember')) {
+        throw new HttpsError('invalid-argument', '관리 요청을 확인해 주세요.');
+      }
+      const assertion = req.headers['x-vercel-oidc-token'];
+      const result = await contexts.run(assertion, async () => {
+        const services = getServices(assertion);
+        const token = await services.authClient.verifyIdToken(bearer[1]).catch(error => {
+          if (error.code?.startsWith('auth/')) throw new HttpsError('unauthenticated', '다시 로그인해 주세요.');
+          throw error;
+        });
+        const run = body.scope === 'plannerAdmin' ? plannerAdmin : plannerMember;
+        return run({ auth: { uid: token.uid, token }, data: body.data }, services);
+      });
+      return res.status(200).json({ result });
+    } catch (error) {
+      if (error instanceof HttpsError) return res.status(statusCodes[error.code] || 500).json({ error: { code: error.code, message: error.message } });
+      if (error instanceof SyntaxError) return res.status(400).json({ error: { code: 'invalid-argument', message: '요청을 확인해 주세요.' } });
+      console.error('Haru management request failed:', error.code || error.name);
+      return res.status(500).json({ error: { code: 'internal', message: '운영 서버 요청을 처리하지 못했어요.' } });
+    }
+  };
+}
+
+module.exports = createHandler(servicesFor);
+module.exports.createHandler = createHandler;
+module.exports.verifyProductionAccess = function (assertion) {
+  return contexts.run(assertion, async () => {
+    const { authClient, db } = servicesFor(assertion);
+    await Promise.all([authClient.listUsers(1), db.collection('plannerNotices').limit(1).select().get()]);
+  });
+};

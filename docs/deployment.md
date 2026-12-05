@@ -9,10 +9,18 @@
 현재 배포 주소는 [하루 (Haru)](https://haruplanner.vercel.app/)다.
 
 1. 하루 (Haru) 소스는 GitHub 리포지토리의 `main` 브랜치에 푸시한다. `dist/` 배포 결과물과 로컬 환경 설정은 Git에서 제외한다. [GitHub 리포지토리](https://github.com/txxhyxxng-creator/Haru)
-2. Vercel에서 기존 프로젝트를 열고 **Settings → Git**에서 GitHub 리포지토리를 연결한다. 프로덕션 브랜치를 `main`으로 설정한다. `vercel.json`이 의존성 설치를 건너뛰고 정적 파일을 `dist/vercel`에 복사한다. [Vercel GitHub 연동 문서](https://vercel.com/docs/git/vercel-for-github)
+2. Vercel에서 기존 프로젝트를 열고 **Settings → Git**에서 GitHub 리포지토리를 연결한다. 프로덕션 브랜치를 `main`으로 설정한다. `vercel.json`의 빌드는 API 의존성을 설치하고 정적 파일을 `dist/vercel`에 복사한다. [Vercel GitHub 연동 문서](https://vercel.com/docs/git/vercel-for-github)
 3. Vercel에서 연결한 리포지토리의 `main`으로 배포를 확인한다. 이후 `main`에 변경을 푸시하면 기존 배포 주소가 갱신된다. 앱 소스가 바뀌면 `sw.js`의 `CACHE` 이름도 새 버전으로 올린다.
 
 아이폰 사파리에서 배포 주소를 열고 **공유 → 홈 화면에 추가**를 선택한다.
+
+## 관리자 패널 배포
+
+`/admin`은 하루 로그인 세션을 사용한다. 운영 API는 Vercel의 `/api/management`에서 실행한다. Google Cloud의 `haru-vercel` 워크로드 ID 풀은 `bar-tail/haru_planner` 프로덕션 배포에 대해 Firebase Authentication 조회와 Firestore 작업을 허용한다. 팀이나 프로젝트 식별자가 바뀌면 Google Cloud 프로바이더 조건, IAM 바인딩, `api/management.js`의 발급자 설정을 갱신한다. [Vercel과 Google Cloud 연동](https://vercel.com/docs/oidc/gcp)
+
+Firebase Authentication에서 승인한 계정의 UID에 `haruAdmin: true` 커스텀 클레임을 설정한다. Google과 카카오가 같은 이메일을 사용해도 로그인 제공자를 확인한 후 UID를 선택한다. 관리자 API는 요청마다 Firebase ID 토큰과 계정의 현재 관리자 권한을 확인한다. [Firebase 관리자 권한 문서](https://firebase.google.com/docs/auth/admin/custom-claims)
+
+관리자 기능을 배포하기 전에 `firebase deploy --only firestore:rules --project haru-99ebe`로 `adminSchedule` 접근 규칙을 적용한다. 배정하거나 관리자가 수정한 일정은 회원 문서 아래의 `adminSchedule`에 저장되고, 일반 일정과 함께 화면에 표시된다. 공지와 관리자 변경 이력은 운영 API가 조회한다.
 
 ## Google 로그인과 계정 저장
 

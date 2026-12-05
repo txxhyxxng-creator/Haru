@@ -1,5 +1,8 @@
 {
   "dependencies": {
-    "firebase": "^13.4.0"
+    "@google-cloud/firestore": "^9.4.1",
+    "firebase": "^13.4.0",
+    "firebase-admin": "^14.5.1",
+    "google-auth-library": "^11.3.4"
   }
 }

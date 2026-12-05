@@ -22,6 +22,11 @@ service cloud.firestore {
       allow update: if isOwner() && !resource.data.get('deleting', false) && validWrite();
       allow delete: if isOwner() && !resource.data.get('deleting', false);
 
+      match /adminSchedule/{entryId} {
+        allow read: if isOwner();
+        allow delete: if isOwner() && accountDeleting();
+      }
+
       match /plannerPushDevices/{deviceId} {
         function validDevice() {
           let data = request.resource.data;
