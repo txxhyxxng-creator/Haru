@@ -13,6 +13,7 @@ const assets = [
   'manifest.webmanifest',
   'firebase-config.js',
   'push-functions/schedule.js',
+  'push-functions/study.js',
   'icons/favicon-16.png',
   'icons/favicon-32.png',
   'icons/icon-180.png',

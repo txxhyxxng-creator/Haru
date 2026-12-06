@@ -67,12 +67,20 @@ function firstWeekday(){return S.weekStart===1?1:0;}
 function weekdays(){var first=firstWeekday();return WD.map(function(_,i){return (first+i)%7;});}
 function fmtDur(sec){sec=Math.floor(sec);var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60);if(h)return h+'시간 '+m+'분';if(m)return m+'분';return sec+'초';}
 function fmtClock(sec){sec=Math.floor(sec);return pad(Math.floor(sec/3600))+':'+pad(Math.floor(sec%3600/60))+':'+pad(sec%60);}
-function cat(id){for(var i=0;i<S.categories.length;i++)if(S.categories[i].id===id)return S.categories[i];return S.categories[0];}
-function subj(id){for(var i=0;i<S.subjects.length;i++)if(S.subjects[i].id===id)return S.subjects[i];return null;}
 function byId(arr,id){for(var i=0;i<arr.length;i++)if(arr[i].id===id)return arr[i];return null;}
-function studyCategories(){return S.categories.filter(function(c){
-  return c.scope==='study'||c.id==='c1'||S.subjects.some(function(s){return s.categoryId===c.id;});
-});}
+var catalogCache;
+function studyCatalog(){
+  if(!catalogCache||catalogCache.state!==S||catalogCache.updatedAt!==S.updatedAt||catalogCache.records!==management.records){
+    catalogCache={state:S,updatedAt:S.updatedAt,records:management.records,value:PlannerStudy.project(S,management.records)};
+  }
+  return catalogCache.value;
+}
+function studyCategories(){return studyCatalog().categories;}
+function subj(id){return byId(studyCatalog().subjects,id);}
+function cat(id){
+  return byId(studyCategories(),id)||studyCatalog().archivedCategories.get(id)||studyCategories()[0]||{id:'c1',name:'공부'};
+}
+function editableStudy(entry){return entry&&(!entry.managed||entry.editable);}
 function subjectName(s){return cat(s.categoryId).name+' · '+s.name;}
 function presetBlockColor(key){
   return Object.prototype.hasOwnProperty.call(BLOCK_COLORS,key)?BLOCK_COLORS[key]:null;
@@ -533,7 +541,7 @@ function scheduleEntries(base,plans){
   var entries=base.filter(function(entry){return !records[(plans?'plan':entry.type)+'_'+entry.id];});
   keys.forEach(function(key){
     var record=records[key];
-    if(!record.removed&&(record.kind==='plan')===plans){
+    if(!record.removed&&(plans?record.kind==='plan':record.kind==='todo'||record.kind==='routine')){
       entries.push(Object.assign({},record.entry,{managed:true,origin:record.source,editable:record.memberCanEdit,version:record.version}));
     }
   });
@@ -543,18 +551,22 @@ function allPlans(){return scheduleEntries(S.plans,true);}
 function allItems(){return scheduleEntries(S.items,false);}
 function scheduleById(kind,id){return byId(kind==='plan'?allPlans():allItems(),id);}
 function planSubject(plan){
-  return subj(plan.subjectId)||(plan.subjectName?{id:plan.subjectId,name:plan.subjectName,unit:plan.unit,categoryId:'c1',color:'blue'}:null);
+  return subj(plan.subjectId)||studyCatalog().archivedSubjects.get(plan.subjectId)||
+    (plan.subjectName?{id:plan.subjectId,name:plan.subjectName,unit:plan.unit,categoryId:'c1',color:'blue'}:null);
 }
 function canEditSchedule(entry){return entry&&(!entry.managed||entry.editable);}
-function memberScheduleChange(kind,operation,entry,changes){
+function memberManagedChange(action,kind,operation,entry,changes){
   var user=fb.user;
-  return plannerCall('plannerMember',Object.assign({action:'schedule',kind:kind,operation:operation,id:entry.id,version:entry.version},changes))
+  return plannerCall('plannerMember',Object.assign({action:action,kind:kind,operation:operation,id:entry.id,version:entry.version},changes))
     .then(function(record){
       if(fb.user!==user)return;
       var key=kind+'_'+entry.id,current=management.records[key];
-      if(current&&current.version===entry.version){management.records[key]=record;rememberSchedule(user.uid);}
+      if(current&&current.version===entry.version){
+        management.records[key]=record;catalogCache=null;rememberSchedule(user.uid);
+      }
     });
 }
+function memberScheduleChange(kind,operation,entry,changes){return memberManagedChange('schedule',kind,operation,entry,changes);}
 function managementError(error){
   var code=error&&error.code||'';
   return /^functions\/(aborted|failed-precondition|invalid-argument|permission-denied)$/.test(code)?error.message:
@@ -578,6 +590,10 @@ function orderById(entries,order,idOf){
   return entries.map(function(entry,i){
     var position=rank[idOf(entry)];return {entry:entry,index:position===undefined?order.length+i:position};
   }).sort(function(a,b){return a.index-b.index;}).map(function(x){return x.entry;});
+}
+function subjectsIn(categoryId){
+  var list=studyCatalog().subjects.filter(function(subject){return subject.categoryId===categoryId;});
+  return orderById(list,S.subjectOrder,function(subject){return subject.id;});
 }
 function orderedDayRows(rows,kind,date){
   var order=kind==='routine'?S.routineOrder:(S.taskOrder[date]||{})[kind];
@@ -935,8 +951,10 @@ function viewSubjects(){
     '<div class="head plan-head"><h1 class="tab-title">학습 카테고리</h1><button class="btn primary new-item" data-a="addCategory">'+icon('plus')+'추가</button></div>';
   studyCategories().forEach(function(c){
     var categoryId=esc(c.id);
-    h+='<section class="subject-group"><div class="group-head"><span class="section-mark">'+icon('subjects')+'</span><h2>'+esc(c.name)+'</h2><button class="link" data-a="editCategory" data-id="'+categoryId+'" aria-label="'+esc(c.name)+' 수정">수정</button><button class="link tint" data-a="addSubject" data-category="'+categoryId+'">'+icon('plus')+'과목</button></div>';
-    var list=S.subjects.filter(function(s){return s.categoryId===c.id;});
+    h+='<section class="subject-group"><div class="group-head"><span class="section-mark">'+icon('subjects')+'</span><h2>'+esc(c.name)+'</h2>'+
+      (editableStudy(c)?'<button class="link" data-a="editCategory" data-id="'+categoryId+'" aria-label="'+esc(c.name)+' 수정">수정</button>':'')+
+      '<button class="link tint" data-a="addSubject" data-category="'+categoryId+'">'+icon('plus')+'과목</button></div>';
+    var list=subjectsIn(c.id);
     if(!list.length)h+='<div class="empty">과목을 추가하고 날짜별 계획을 세워 보세요.</div>';
     h+='<div class="subject-list">';
     list.forEach(function(s,i){
@@ -959,7 +977,8 @@ function viewSubjectDetail(s){
   var todo=ps.filter(function(x){return !x.done;}),done=ps.filter(function(x){return x.done;}).reverse();
   var mk=function(x){return rowHtml({kind:'plan',ref:x,done:!!x.done,cat:s.categoryId},{showDate:true,noPlay:true});};
   var sec=studySec(function(x){return x.subjectId===s.id;}),wsec=studySec(function(x){return x.subjectId===s.id&&x.date>addDays(td,-7);});
-  return '<div class="head"><button class="link" data-a="backSubjects">'+icon('left')+' 과목 목록</button><button class="link" data-a="editSubject" data-id="'+esc(s.id)+'">수정</button></div>'+
+  return '<div class="head"><button class="link" data-a="backSubjects">'+icon('left')+' 과목 목록</button>'+
+    (editableStudy(s)?'<button class="link" data-a="editSubject" data-id="'+esc(s.id)+'">수정</button>':'<span class="sm">관리자만 수정·삭제</span>')+'</div>'+
     '<div class="head detail-head"><div><div class="sm">'+esc(c.name)+'</div><h1>'+esc(s.name)+'</h1></div></div>'+
     '<div class="card"><div class="cap">'+p.label+'</div>'+
       (p.r===null?'':'<div class="big">'+pct+'</div><div class="bar"><i style="width:'+pct+'"></i></div>')+
@@ -1549,7 +1568,7 @@ function bindSubjectPalette(form){
   var editor=field.querySelector('.custom-color'),code=form.elements.customColorCode;
   var spectrum=editor.querySelector('.color-spectrum'),hue=editor.querySelector('input[type=range]');
   var error=editor.querySelector('.form-error'),sample=editor.querySelector('.custom-sample');
-  var assigned=S.subjects.map(function(s){return s.color;}),color,edited=false;
+  var assigned=studyCatalog().subjects.map(function(s){return s.color;}),color,edited=false;
   form.classList.add('subject-sheet');
   function renderUsed(){
     var seen={},swatches=paletteSwatch('usedSubjectColor','','',!selected.value);
@@ -1856,16 +1875,16 @@ function unitIds(selected){
   if(LEGACY_UNITS[selected])keys.push(selected);
   return keys;
 }
-function unitOptions(selected){
+function unitOptions(selected,allowCustom){
   return unitIds(selected).map(function(id){
     return '<option value="'+esc(id)+'"'+(id===selected?' selected':'')+'>'+esc(unitInfo(id).name)+'</option>';
-  }).join('')+'<option value="custom">직접 추가</option>';
+  }).join('')+(allowCustom?'<option value="custom">직접 추가</option>':'');
 }
 function unitNameField(){
   return '<label class="fld" data-unit-name hidden><span>단위 이름</span><input name="unitName" maxlength="20" placeholder="예: 세트, 차시"></label>';
 }
-function unitFields(label,selected){
-  return '<label class="fld"><span>'+label+'</span><select name="unit" data-c="progressUnit">'+unitOptions(selected)+'</select></label>'+unitNameField();
+function unitFields(label,selected,allowCustom){
+  return '<label class="fld"><span>'+label+'</span><select name="unit" data-c="progressUnit">'+unitOptions(selected,allowCustom)+'</select></label>'+unitNameField();
 }
 function readUnit(fd){
   var id=fd.get('unit');
@@ -2006,15 +2025,20 @@ function validPlanDate(date){return /^\d{4}-\d{2}-\d{2}$/.test(date)&&ymd(parseY
 function planForm(plan,options){
   options=options||{};
   if(plan&&!canEditSchedule(plan))return;
-  var fallback=plan&&planSubject(plan),s0=fallback||subj(options.subjectId)||S.subjects[0];
-  if(!s0){toast('먼저 과목을 추가해 주세요');subjectForm(null,null,options);return;}
+  var fallback=plan&&planSubject(plan),s0=fallback||subj(options.subjectId)||studyCatalog().subjects[0];
+  if(!s0){
+    if(!studyCategories().length){toast('먼저 학습 카테고리를 추가해 주세요.');categoryForm(null);return;}
+    toast('먼저 과목을 추가해 주세요');subjectForm(null,null,options);return;
+  }
   var date=options.date||(ui.tab==='today'?ui.date:ui.planDate);
   var p=plan||{subjectId:s0.id,date:date,endDate:options.endDate,unit:options.unit||currentPlanUnit(s0.unit)};
   var unitId=unitInfo(p.unit)?p.unit:currentPlanUnit(s0.unit);
   var groups=studyCategories().map(function(c){
-    return {name:c.name,options:S.subjects.filter(function(s){return cat(s.categoryId).id===c.id;})};
+    return {name:c.name,options:subjectsIn(c.id)};
   }).filter(function(group){return group.options.length;});
-  if(fallback&&!subj(fallback.id))groups.unshift({name:'배정한 과목',options:[fallback]});
+  var other=studyCatalog().subjects.filter(function(s){return !byId(studyCategories(),s.categoryId);});
+  if(other.length)groups.push({name:'미분류',options:other});
+  if(fallback&&!subj(fallback.id))groups.unshift({name:'기존 계획의 과목',options:[fallback]});
   var units=unitIds(unitId).map(function(id){return {id:id,name:unitInfo(id).name};});
   if(!plan||!plan.managed)units.push({id:'custom',name:'직접 추가'});
   var subjectPicker=planPicker('subjectId','과목',s0.id,s0.name,groups);
@@ -2053,10 +2077,11 @@ function planForm(plan,options){
   });
 }
 function subjectForm(s,categoryId,planOptions){
+  if(s&&!editableStudy(s))return;
   var o=s||{name:'',categoryId:categoryId||(studyCategories()[0]||{}).id,unit:'lecture',total:''};
   var readColor;
   var body='<label class="fld"><span>과목명</span><input name="name" maxlength="40" value="'+esc(o.name)+'" placeholder="예: 민법, 회계원리"></label>'+studyCategorySelect(o.categoryId)+
-    unitFields('기본 진도 단위',o.unit)+
+    unitFields('기본 진도 단위',o.unit,!o.managed)+
     '<label class="fld"><span>전체 분량 (선택)</span><input type="number" inputmode="numeric" name="total" min="0" value="'+(o.total||'')+'" placeholder="예: 총 60강이면 60" aria-describedby="subjectTotalHint"></label>'+
     '<div class="note" id="subjectTotalHint">전체 강의 수나 분량을 모르면 비워 두세요. 과목 수정에서 나중에 입력할 수 있습니다.</div>'+
     subjectColorField(o.color);
@@ -2065,11 +2090,12 @@ function subjectForm(s,categoryId,planOptions){
     if(!name)return formError('과목명을 입력해 주세요.');
     if(!byId(studyCategories(),id))return formError('먼저 학습 카테고리를 추가해 주세요.');
     if(total<0||total%1)return formError('전체 분량을 0 이상의 정수로 입력해 주세요.');
-    if(S.subjects.some(function(x){return (!s||x.id!==s.id)&&x.categoryId===id&&x.name===name;}))return formError('이 카테고리에 같은 과목명이 있습니다.');
+    if(studyCatalog().subjects.some(function(x){return (!s||x.id!==s.id)&&x.categoryId===id&&x.name===name;}))return formError('이 카테고리에 같은 과목명이 있습니다.');
     var color=readColor();
     if(color===null)return false;
-    var x=s?subj(s.id):{id:uid()};if(!x)return formError('이 과목을 찾을 수 없습니다.');
+    var x=s?subj(s.id):{id:uid()};if(!editableStudy(x))return formError('이 과목을 수정할 수 없어요.');
     var unit=readUnit(fd);if(!unit)return false;
+    if(x.managed)return memberManagedChange('study','subject','edit',s,{entry:{name:name,categoryId:id,unit:unit,total:total,color:color}});
     x.name=name;x.categoryId=id;x.unit=unit;x.total=total;
     setBlockColor(x,color);
     if(!s){
@@ -2078,6 +2104,9 @@ function subjectForm(s,categoryId,planOptions){
     }
     return x;
   },s?function(){
+    var current=subj(s.id);
+    if(!editableStudy(current))return formError('이 과목을 삭제할 수 없어요.');
+    if(current.managed)return memberManagedChange('study','subject','remove',s).then(function(){ui.subjectId=null;});
     S.subjects=S.subjects.filter(function(x){return x.id!==s.id;});
     S.plans=S.plans.filter(function(x){return x.subjectId!==s.id;});
     S.sessions=S.sessions.filter(function(x){return x.subjectId!==s.id;});
@@ -2088,14 +2117,19 @@ function subjectForm(s,categoryId,planOptions){
   readColor=bindSubjectPalette($('#modal form'));
 }
 function categoryForm(c){
+  if(c&&!editableStudy(c))return;
   var body='<label class="fld"><span>카테고리 이름</span><input name="name" maxlength="30" value="'+esc(c&&c.name)+'" placeholder="예: 백구팀 강의"></label>';
-  var canDelete=c&&studyCategories().length>1&&!S.subjects.some(function(x){return x.categoryId===c.id;});
+  var canDelete=c&&(c.managed||studyCategories().length>1)&&!subjectsIn(c.id).length;
   openSheet('학습 카테고리'+(c?' 수정':' 추가'),body,function(fd){
     var name=fd.get('name').trim();if(!name)return formError('이름을 입력해 주세요.');
     if(studyCategories().some(function(x){return (!c||x.id!==c.id)&&x.name===name;}))return formError('이미 사용 중인 이름입니다.');
-    var x=c?byId(S.categories,c.id):{id:uid()};if(!x)return formError('이 카테고리를 찾을 수 없습니다.');
+    var x=c?byId(studyCategories(),c.id):{id:uid()};if(!editableStudy(x))return formError('이 카테고리를 수정할 수 없어요.');
+    if(x.managed)return memberManagedChange('study','category','edit',c,{entry:{name:name}});
     x.name=name;x.scope='study';if(!c)S.categories.push(x);
   },canDelete?function(){
+    var current=byId(studyCategories(),c.id);
+    if(!editableStudy(current)||subjectsIn(c.id).length)return formError('이 카테고리를 삭제할 수 없어요.');
+    if(current.managed)return memberManagedChange('study','category','remove',c);
     S.categories=S.categories.filter(function(x){return x.id!==c.id;});
   }:null);
 }
@@ -2112,10 +2146,10 @@ function ddayForm(d){
 function moveSubject(id,targetId){
   var subject=subj(id),target=subj(targetId);
   if(!subject||!target||subject===target||subject.categoryId!==target.categoryId)return;
-  var list=S.subjects.filter(function(s){return s.categoryId===subject.categoryId;}),to=list.indexOf(target);
+  var list=subjectsIn(subject.categoryId),to=list.indexOf(target);
   list.splice(list.indexOf(subject),1);list.splice(to,0,subject);
-  var index=0;
-  S.subjects=S.subjects.map(function(s){return s.categoryId===subject.categoryId?list[index++]:s;});
+  var ids=list.map(function(s){return s.id;});
+  S.subjectOrder=ids.concat((Array.isArray(S.subjectOrder)?S.subjectOrder:[]).filter(function(id){return ids.indexOf(id)===-1&&subj(id);}));
   save();render();
   var handles=document.querySelectorAll('.subject-handle');
   Array.prototype.some.call(handles,function(handle){
@@ -2277,7 +2311,9 @@ function showPlanMenu(id,pointer,trigger){
   var menu=[{mark:'edit',label:'계획 수정',action:'edit'},
     {mark:'move',label:'날짜 옮기기',action:'startPlanTransfer'},
     {mark:'copy',label:'계획 복제',action:'startPlanTransfer'},
-    {mark:'trash',label:'삭제',action:'deleteEntry'}].map(function(option){
+    {mark:'trash',label:'삭제',action:'deleteEntry'}].filter(function(option){
+    return option.mark!=='copy'||!studyCatalog().archivedSubjects.has(plan.subjectId);
+  }).map(function(option){
     return '<button type="button"'+(option.mark==='trash'?' class="menu-danger"':'')+' data-a="'+option.action+'" data-mode="'+option.mark+'" data-kind="plan" data-id="'+esc(id)+'"><span class="section-mark">'+icon(option.mark)+'</span><span><b>'+option.label+'</b></span>'+icon('right')+'</button>';
   }).join('');
   openSheet(esc(subject.name+' · '+planLabel(plan)),'<div class="menu">'+menu+'</div>',null,null,null,{pointer:pointer,trigger:trigger});
@@ -2305,6 +2341,7 @@ function previewPlanTransfer(date,pointer,trigger){
   openSheet(copy?'계획 복제 확인':'날짜 옮기기 확인',body,function(){
     var current=scheduleById('plan',request.id);
     if(!canEditSchedule(current)||!planSubject(current))return formError('이 계획을 찾을 수 없어요.');
+    if(copy&&studyCatalog().archivedSubjects.has(current.subjectId))return formError('삭제된 과목의 계획은 복제할 수 없어요.');
     if(current.date!==startBefore||planEnd(current)!==endBefore||current.subjectId!==subject.id||planLabel(current)!==label){
       return formError('계획이 변경됐어요. 날짜를 다시 선택해 주세요.');
     }

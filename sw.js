@@ -1,6 +1,6 @@
-var CACHE = 'planner-v52';
+var CACHE = 'planner-v53';
 var ASSETS = ['./', './index.html', './style.css', './app.js', './admin.css', './admin.js', './firebase-config.js', './manifest.webmanifest',
-  './push-functions/schedule.js', './icons/favicon-16.png', './icons/favicon-32.png', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
+  './push-functions/schedule.js', './push-functions/study.js', './icons/favicon-16.png', './icons/favicon-32.png', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
   './icons/kakao-mark.svg', './icons/google-g.png', './fonts/noto-sans-kr-titles.woff2'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ASSETS); }).then(function () { return self.skipWaiting(); }));
