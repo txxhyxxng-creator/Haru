@@ -1,10 +1,10 @@
 'use strict';
 
-const { createHash } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const { dayNumber } = require('./schedule');
 const { project: studyCatalog, isCatalogKind } = require('./study');
 
-const collections = { schedule: 'adminSchedule', notices: 'plannerNotices', audit: 'plannerAdminAudit' };
+const collections = { schedule: 'adminSchedule', notices: 'plannerNotices', audit: 'plannerAdminAudit', memberViews: 'plannerMemberViews' };
 const noticePhotos = 'photos';
 const noticeSnoozes = 'noticeSnoozes';
 const dayMs = 24 * 60 * 60 * 1000;
@@ -16,6 +16,9 @@ const basicUnits = new Map([['lecture', '인터넷 강의'], ['page', '페이지
 const studyRecordKinds = ['category', 'subject', 'unit'];
 const icons = ['walk', 'dumbbell', 'drop', 'pill', 'subjects', 'sun', 'moon', 'leaf', 'broom', 'meal', 'clock'];
 const colors = ['blue', 'sky', 'mint', 'violet', 'pink', 'peach', 'yellow'];
+const stateLists = ['categories', 'subjects', 'customUnits', 'items', 'plans', 'sessions', 'ddays'];
+const memberFields = [...stateLists, 'done', 'timer', 'weekStart', 'calendarView', 'taskOrder', 'routineOrder', 'subjectOrder'];
+const memberViewMs = 30 * 60 * 1000;
 
 class HttpsError extends Error {
   constructor(code, message) { super(message); this.code = code; }
@@ -225,13 +228,14 @@ function scheduleEntry(kind, input, existing, id, catalog) {
 function audit(tx, db, actor, data, now) {
   tx.create(db.collection(collections.audit).doc(), { ...data, actor, at: now() });
 }
-async function changeStudy(db, uid, actor, data, operator, now) {
+async function changeStudy(db, uid, actor, data, operator, now, viewRef) {
   const { kind, operation } = data;
   if (!isCatalogKind(kind) || !['create', 'edit', 'remove'].includes(operation)) invalid('학습 카테고리 작업을 확인해 주세요.');
   const id = identifier(data.id);
   const account = db.collection('users').doc(identifier(uid));
   const ref = account.collection(collections.schedule).doc(`${kind}_${id}`);
   return db.runTransaction(async tx => {
+    if (viewRef) checkMemberView(await tx.get(viewRef), actor);
     const [accountSnap, adjustments] = await Promise.all([tx.get(account), tx.get(catalogQuery(account))]);
     assertAccount(accountSnap.data());
     const state = stateOf(accountSnap.data());
@@ -249,7 +253,10 @@ async function changeStudy(db, uid, actor, data, operator, now) {
     if (creating ? (previous || existing) : !existing) {
       throw new HttpsError('failed-precondition', '항목이 바뀌었어요. 목록을 다시 열어 주세요.');
     }
-    if (!creating && data.version !== (previous?.version || snapshotVersion(existing))) {
+    const currentVersion = previous?.version || snapshotVersion(existing);
+    const versionMatches = viewRef && !previous && operation === 'remove' ?
+      data.baseVersion === memberFieldVersion(state[category ? 'categories' : 'subjects']) : data.version === currentVersion;
+    if (!creating && !versionMatches) {
       throw new HttpsError('aborted', '다른 곳에서 변경됐어요. 목록에서 다시 열어 주세요.');
     }
     const removed = operation === 'remove';
@@ -283,16 +290,16 @@ async function changeStudy(db, uid, actor, data, operator, now) {
         invalid(category ? '이미 사용 중인 카테고리 이름이에요.' : '이 카테고리에 같은 과목명이 있어요.');
       }
     }
-    const memberCanEdit = operator ? data.memberCanEdit === true : previous.memberCanEdit;
+    const memberCanEdit = operator && !viewRef ? data.memberCanEdit === true : previous?.memberCanEdit ?? true;
     const record = { kind, entry, memberCanEdit, removed, version: snapshotVersion([previous?.version || '', entry, memberCanEdit, removed]) };
     if (creating) record.creationId = identifier(data.creationId);
     if (previous?.creationId) record.creationId = previous.creationId;
     tx.set(ref, record);
-    if (operator) audit(tx, db, actor, { target: uid, kind, entryId: id, entryName: entry.name, operation }, now);
+    if (operator) audit(tx, db, actor, { target: uid, kind, entryId: id, entryName: entry.name, operation, memberView: !!viewRef }, now);
     return customUnit ? { ...record, customUnit } : record;
   });
 }
-async function changeSchedule(db, uid, actor, data, operator, now) {
+async function changeSchedule(db, uid, actor, data, operator, now, viewRef) {
   if (!kinds.includes(data.kind) || !['create', 'edit', 'remove', 'complete'].includes(data.operation)) invalid('일정 작업을 확인해 주세요.');
   const { kind, operation } = data;
   const account = db.collection('users').doc(identifier(uid));
@@ -300,6 +307,7 @@ async function changeSchedule(db, uid, actor, data, operator, now) {
   const ref = account.collection(collections.schedule).doc(`${kind}_${id}`);
   if (!operator && operation === 'create') throw new HttpsError('permission-denied', '배정된 일정만 변경할 수 있어요.');
   return db.runTransaction(async tx => {
+    if (viewRef) checkMemberView(await tx.get(viewRef), actor);
     const [accountSnap, entrySnap] = await Promise.all([tx.get(account), tx.get(ref)]);
     assertAccount(accountSnap.data());
     const previous = entrySnap.data();
@@ -311,9 +319,10 @@ async function changeSchedule(db, uid, actor, data, operator, now) {
     }
     if (!operator && !previous) throw new HttpsError('permission-denied', '배정된 일정만 변경할 수 있어요.');
     if (operation === 'complete') {
-      if (operator || kind !== 'plan' || typeof data.done !== 'boolean') invalid('완료 상태를 확인해 주세요.');
+      if ((operator && !viewRef) || !previous || kind !== 'plan' || typeof data.done !== 'boolean') invalid('완료 상태를 확인해 주세요.');
       const record = { ...previous, entry: { ...existing, done: data.done } };
       tx.set(ref, record);
+      if (viewRef) audit(tx, db, actor, { target: uid, kind, entryId: id, operation, memberView: true }, now);
       return record;
     }
     if (!operator && !previous.memberCanEdit) throw new HttpsError('permission-denied', '완료 체크만 허용된 일정이에요.');
@@ -321,7 +330,7 @@ async function changeSchedule(db, uid, actor, data, operator, now) {
       throw new HttpsError('aborted', '다른 곳에서 일정이 바뀌었어요. 다시 열어 주세요.');
     }
     const source = previous?.source || (existing ? 'member' : 'admin');
-    const memberCanEdit = source === 'member' || (operator ? data.memberCanEdit === true : previous.memberCanEdit);
+    const memberCanEdit = source === 'member' || (operator && !viewRef ? data.memberCanEdit === true : previous.memberCanEdit);
     let catalog, customUnit;
     let input = data.entry || {};
     if (kind === 'plan' && operation !== 'remove') {
@@ -335,9 +344,99 @@ async function changeSchedule(db, uid, actor, data, operator, now) {
       removed: operation === 'remove', updatedAt: Date.now() };
     if (operation === 'create') record.creationId = identifier(data.creationId);
     tx.set(ref, record);
-    if (operator) audit(tx, db, actor, { target: uid, kind, entryId: id, operation }, now);
+    if (operator) audit(tx, db, actor, { target: uid, kind, entryId: id, operation, memberView: !!viewRef }, now);
     return customUnit ? { ...record, customUnit } : record;
   });
+}
+
+function checkMemberView(snapshot, actor) {
+  const view = snapshot.data();
+  if (!view || view.actor !== actor || view.expiresAt <= Date.now()) {
+    throw new HttpsError('failed-precondition', '회원 화면 이용 시간이 끝났어요. 관리자 패널에서 다시 열어 주세요.');
+  }
+  return view;
+}
+function memberFieldVersion(value) { return snapshotVersion([value]); }
+function safeMemberField(field, value) {
+  const object = value && typeof value === 'object' && !Array.isArray(value);
+  if (stateLists.includes(field)) return Array.isArray(value) && value.every(entry => entry && typeof entry.id === 'string');
+  if (field === 'routineOrder' || field === 'subjectOrder') return Array.isArray(value) && value.every(id => typeof id === 'string');
+  if (field === 'timer') return value === null || (object && Number.isFinite(value.start) &&
+    (typeof value.subjectId === 'string' || (value.kind === 'focus' && value.subjectId === null)));
+  if (field === 'weekStart') return value === 0 || value === 1;
+  if (field === 'calendarView') return ['all', 'study', 'life'].includes(value);
+  return object;
+}
+async function openMemberView(db, member, actor, now) {
+  const account = db.collection('users').doc(member.uid);
+  const ref = db.collection(collections.memberViews).doc(randomUUID());
+  return db.runTransaction(async tx => {
+    const [snapshot, records] = await Promise.all([tx.get(account), tx.get(account.collection(collections.schedule))]);
+    const data = snapshot.data();
+    assertAccount(data);
+    const state = stateOf(data), editable = {}, versions = {};
+    for (const field of memberFields) {
+      if (state[field] !== undefined) editable[field] = state[field];
+      versions[field] = memberFieldVersion(state[field]);
+    }
+    if (state.showCalendarLife === false) editable.showCalendarLife = false;
+    const expiresAt = Date.now() + memberViewMs;
+    tx.create(ref, { actor, target: member.uid, expiresAt });
+    audit(tx, db, actor, { target: member.uid, kind: 'memberView', entryId: ref.id, operation: 'open' }, now);
+    return { name: nicknameOf(data) || '닉네임 미등록', session: ref.id, expiresAt, state: editable, versions,
+      records: Object.fromEntries(records.docs.map(doc => [doc.id, doc.data()])) };
+  });
+}
+async function saveMemberView(db, ref, actor, changes, now) {
+  if (!changes || typeof changes !== 'object' || Array.isArray(changes)) invalid('저장할 항목을 확인해 주세요.');
+  const fields = Object.keys(changes);
+  if (!fields.length || fields.some(field => !memberFields.includes(field) || !safeMemberField(field, changes[field]?.value))) {
+    invalid('하루 데이터와 앱 설정만 저장할 수 있어요.');
+  }
+  return db.runTransaction(async tx => {
+    const view = checkMemberView(await tx.get(ref), actor);
+    const account = db.collection('users').doc(view.target);
+    const doc = (await tx.get(account)).data();
+    assertAccount(doc);
+    const state = stateOf(doc), versions = {}, saved = [];
+    for (const field of fields) {
+      const value = changes[field].value;
+      const currentVersion = memberFieldVersion(state[field]);
+      versions[field] = memberFieldVersion(value);
+      if (versions[field] === currentVersion) continue;
+      if (changes[field].version !== currentVersion) {
+        throw new HttpsError('aborted', '다른 곳에서 같은 항목을 변경했어요. 회원 화면을 다시 열어 주세요.');
+      }
+      state[field] = value;
+      saved.push(field);
+    }
+    if (!saved.length) return { versions };
+    const updatedAt = Math.max(Date.now(), (Number(doc?.updatedAt) || 0) + 1);
+    const json = JSON.stringify({ ...state, v: state.v || 1, updatedAt });
+    if (Buffer.byteLength(json) > 1000000) invalid('저장 공간을 초과했어요.');
+    tx.set(account, { json, updatedAt }, { merge: true });
+    audit(tx, db, actor, { target: view.target, kind: 'memberView', entryId: ref.id, operation: 'save', fields: saved }, now);
+    return { versions };
+  });
+}
+async function closeMemberView(db, ref, actor, now) {
+  return db.runTransaction(async tx => {
+    const snapshot = await tx.get(ref), view = snapshot.data();
+    if (!view || view.actor !== actor) return { closed: true };
+    tx.delete(ref);
+    audit(tx, db, actor, { target: view.target, kind: 'memberView', entryId: ref.id, operation: 'close' }, now);
+    return { closed: true };
+  });
+}
+async function editInMemberView(db, ref, actor, change, now) {
+  const { target } = checkMemberView(await ref.get(), actor);
+  if (change?.action === 'schedule' && ['edit', 'remove', 'complete'].includes(change.operation)) {
+    return changeSchedule(db, target, actor, change, true, now, ref);
+  }
+  if (change?.action === 'study' && ['edit', 'remove'].includes(change.operation)) {
+    return changeStudy(db, target, actor, change, true, now, ref);
+  }
+  invalid('회원 화면에서 변경할 일정을 확인해 주세요.');
 }
 
 function canReadNotice(notice, uid) {
@@ -455,6 +554,13 @@ async function plannerAdmin(request, { db, authClient, now }) {
   switch (data.action) {
     case 'members': return listMembers(data.search, data.cursor, authClient, db);
     case 'calendar': return memberCalendar(db, data.uid, authClient);
+    case 'openMemberView': return openMemberView(db, await loadMember(data.uid, authClient), actor, now);
+    case 'saveMemberView': case 'editInMemberView': case 'closeMemberView': {
+      const ref = db.collection(collections.memberViews).doc(identifier(data.session));
+      if (data.action === 'saveMemberView') return saveMemberView(db, ref, actor, data.changes, now);
+      if (data.action === 'closeMemberView') return closeMemberView(db, ref, actor, now);
+      return editInMemberView(db, ref, actor, data.change, now);
+    }
     case 'study': {
       const member = await loadMember(data.uid, authClient);
       return changeStudy(db, member.uid, actor, data, true, now);

@@ -31,6 +31,18 @@
 .admin-account p { font-size: .875rem; color: var(--sub); overflow-wrap: anywhere; }
 .admin-account dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 9px; margin: 9px 0 0; color: var(--sub); font-size: .8125rem; }
 .admin-account dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.admin-member-tools { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 8px 12px; margin-bottom: 13px; }
+.admin-member-tools .admin-account { flex: 1 1 190px; margin-bottom: 0; }
+.admin-member-tools > .btn { min-height: 44px; max-width: 100%; padding-inline: 11px; font-size: .8125rem; overflow-wrap: anywhere; }
+#member-view-banner { position: sticky; top: 0; z-index: 15; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px;
+  width: min(100%, 680px); margin-inline: auto; padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+  border-bottom: 1px solid #cbd8fc; background: var(--accent-soft); color: var(--text); }
+#member-view-banner > div:first-child { flex: 1 1 106px; min-width: 0; overflow-wrap: anywhere; }
+#member-view-banner span { display: block; color: var(--accent-ink); font-size: .75rem; font-weight: 700; }
+#member-view-banner strong { font-size: .94rem; }
+#member-view-status { margin: 2px 0 0; color: var(--sub); font-size: .8125rem; }
+.member-view-actions { display: flex; flex-wrap: wrap; gap: 8px; max-width: 100%; }
+.member-view-actions .btn { min-height: 44px; max-width: 100%; padding-inline: 10px; background: white; font-size: .8125rem; }
 .admin-member-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 4px; margin-bottom: 14px; border-radius: 15px; background: var(--surface); }
 .admin-member-nav button { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 44px; padding: 6px 8px; border: 1px solid transparent; border-radius: 12px; color: var(--sub); font-size: .875rem; font-weight: 680; }
 .admin-member-nav button[aria-pressed="true"] { color: var(--accent-ink); background: white; border-color: #dbe3f8; }
@@ -109,11 +121,7 @@
 .admin-dialog .fld { margin: 11px 0; }
 .admin-dialog .admin-section-head .x { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-inline-start: auto; border-radius: 12px; background: var(--surface); }
 .admin-dialog .fld textarea { display: block; width: 100%; min-height: 100px; resize: vertical; border: 1px solid #d5dcea; border-radius: 14px; padding: 8px 11px; background: var(--surface); font: inherit; }
-.admin-editor-context { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 8px; }
 .admin-editor-member { min-width: 0; color: var(--accent-ink); font-size: .875rem; font-weight: 650; overflow-wrap: anywhere; }
-.admin-range-summary, .admin-subject-label small { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 4px 8px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); font-size: .75rem; font-weight: 680; overflow-wrap: anywhere; }
-.admin-range-summary svg { flex: none; width: 14px; height: 14px; }
-.admin-subject-field > .admin-subject-label { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; }
 .admin-date-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .admin-date-fields .fld { min-width: 0; }
 .admin-dialog .fld :is(input, select) { display: block; max-inline-size: 100%; }

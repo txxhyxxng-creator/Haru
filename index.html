@@ -17,6 +17,13 @@
 <link rel="stylesheet" href="admin.css">
 </head>
 <body>
+<aside id="member-view-banner" aria-label="관리자가 연 회원 화면" hidden>
+  <div><span>회원 화면 관리</span><strong id="member-view-name"></strong><p id="member-view-status" role="status" hidden></p></div>
+  <div class="member-view-actions">
+    <button type="button" class="btn" id="retry-member-view" data-a="retryMemberView" hidden>다시 시도</button>
+    <button type="button" class="btn" id="leave-member-view" data-a="leaveMemberView">관리자로 돌아가기</button>
+  </div>
+</aside>
 <main id="app" class="entry-screen">
   <div id="launch-screen" class="launch-screen" role="status">
     <img class="launch-icon" src="icons/icon-192.png" width="96" height="96" alt="">
