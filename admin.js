@@ -3,6 +3,7 @@
 
   var workspace;
   var labels = { plan: '학습 계획', todo: '생활 계획', routine: '루틴', notice: '공지' };
+  var scheduleMarks = { plan: 'subjects', todo: 'task', routine: 'repeat' };
   var operations = { create: '추가', edit: '수정', remove: '삭제', save: '게시', unpublish: '게시 내림' };
   var photoLimit = 3;
   var photoBytes = 450 * 1024;
@@ -148,6 +149,24 @@
       var subject = calendar.subjects.find(function (item) { return item.id === entry.subjectId; });
       return (subject ? subject.name : entry.subjectName || '학습') + ' · ' + helpers.planLabel(entry);
     }
+    function daySchedule(calendar, date) {
+      var entries = entriesOn(calendar, date);
+      if (!entries.length) return '<p class="admin-empty">이날은 일정이 없어요.</p>';
+      return '<div class="admin-agenda">' + Object.keys(scheduleMarks).map(function (kind) {
+        var group = entries.filter(function (record) { return record.kind === kind; });
+        if (!group.length) return '';
+        var mark = scheduleMarks[kind], headingId = 'admin-agenda-' + kind;
+        var rows = group.map(function (record) {
+          var entry = record.entry, completionDate = kind === 'todo' ? entry.date : date;
+          var done = kind === 'plan' ? entry.done : !!(calendar.done[completionDate] && calendar.done[completionDate][entry.id]);
+          var meta = (done ? '완료' : '미완료') + (record.source === 'admin' ? ' · 관리자 배정' : '');
+          return '<button type="button" class="admin-schedule-row" data-admin="editSchedule" data-value="' + esc(kind + ':' + entry.id) + '">' +
+            '<span class="section-mark">' + icon(done ? 'check' : mark) + '</span><span><strong>' + esc(titleFor(record, calendar)) + '</strong><small>' + esc(meta) + '</small></span>' + icon('right') + '</button>';
+        }).join('');
+        return '<section class="admin-agenda-group" data-kind="' + kind + '" aria-labelledby="' + headingId + '"><h4 id="' + headingId + '">' +
+          icon(mark) + esc(labels[kind]) + '</h4><div class="admin-schedule-list">' + rows + '</div></section>';
+      }).join('') + '</div>';
+    }
     function calendarView(calendar) {
       var member = calendar.member;
       var first = helpers.monthStart(state.date);
@@ -166,16 +185,6 @@
           ' data-weekday="' + current.getDay() + '" aria-label="' + esc(label) + '" aria-pressed="' + (date === state.date) + '"' +
           (date === helpers.today() ? ' aria-current="date"' : '') + '><span>' + current.getDate() + '</span>' + (count ? '<i aria-hidden="true"></i>' : '') + '</button>';
       }
-      var shown = entriesOn(calendar, state.date).sort(function (a, b) { return a.kind.localeCompare(b.kind); });
-      var rows = shown.map(function (record) {
-        var entry = record.entry, kind = record.kind;
-        var completionDate = kind === 'todo' ? entry.date : state.date;
-        var done = kind === 'plan' ? entry.done : !!(calendar.done[completionDate] && calendar.done[completionDate][entry.id]);
-        var meta = labels[kind] + ' · ' + (done ? '완료' : '미완료') + (record.source === 'admin' ? ' · 관리자 배정' : '');
-        var mark = kind === 'routine' ? 'repeat' : kind === 'todo' ? 'task' : 'subjects';
-        return '<button type="button" class="admin-schedule-row" data-admin="editSchedule" data-value="' + esc(kind + ':' + entry.id) + '">' +
-          '<span class="section-mark">' + icon(done ? 'check' : mark) + '</span><span><strong>' + esc(titleFor(record, calendar)) + '</strong><small>' + esc(meta) + '</small></span>' + icon('right') + '</button>';
-      }).join('');
       var monthTitle = first.slice(0, 4) + '년 ' + Number(first.slice(5, 7)) + '월';
       var account = '<div class="admin-account"><h2 id="admin-member-title" tabindex="-1">' + esc(memberName(member)) + '</h2><p>' +
         esc(identity(member)) + (member.email ? ' · ' + esc(member.email) : '') + '</p><dl><dt>최근 로그인</dt><dd>' + esc(timeLabel(member.lastLogin)) +
@@ -185,8 +194,7 @@
         '<h3 aria-live="polite">' + monthTitle + '</h3>' + action('month', '다음 달', '1', 'admin-month-button', 'right') + '</div>' +
         '<div class="admin-weekdays" aria-hidden="true">' + headings + '</div><div class="admin-days">' + days + '</div></div>' +
         '<div class="admin-section-head"><h3>' + esc(helpers.dateLabel(state.date)) + '</h3>' +
-        action('addSchedule', '일정 추가', undefined, 'btn primary', 'plus') + '</div><div class="admin-schedule-list">' +
-        (rows || '<p class="admin-empty">이날은 일정이 없어요.</p>') + '</div></section>';
+        action('addSchedule', '일정 추가', undefined, 'btn primary', 'plus') + '</div>' + daySchedule(calendar, state.date) + '</section>';
     }
 
     function selectCalendarDate(date) {
