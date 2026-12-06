@@ -11,7 +11,9 @@ const dayMs = 24 * 60 * 60 * 1000;
 const maxNoticePhotos = 3;
 const maxNoticePhotoBytes = 450 * 1024;
 const kinds = ['plan', 'todo', 'routine'];
-const basicUnits = ['lecture', 'page', 'chapter', 'problem', 'round'];
+const basicUnits = new Map([['lecture', '인터넷 강의'], ['page', '페이지'], ['chapter', '단원'],
+  ['problem', '문제 수'], ['round', '회독 수']]);
+const studyRecordKinds = ['category', 'subject', 'unit'];
 const icons = ['walk', 'dumbbell', 'drop', 'pill', 'subjects', 'sun', 'moon', 'leaf', 'broom', 'meal', 'clock'];
 const colors = ['blue', 'sky', 'mint', 'violet', 'pink', 'peach', 'yellow'];
 
@@ -105,13 +107,13 @@ function safeEntry(kind, entry) {
   return copy;
 }
 function catalogQuery(account) {
-  return account.collection(collections.schedule).where('kind', 'in', ['category', 'subject']);
+  return account.collection(collections.schedule).where('kind', 'in', studyRecordKinds);
 }
 function catalogRecords(snapshot) {
   const records = Object.create(null);
   snapshot.forEach(doc => {
     const record = doc.data();
-    if (isCatalogKind(record.kind)) records[doc.id] = record;
+    if (studyRecordKinds.includes(record.kind)) records[doc.id] = record;
   });
   return records;
 }
@@ -154,16 +156,33 @@ async function memberCalendar(db, uid, authClient) {
     member: { ...accountInfo(member), nickname: nicknameOf(data) },
     categories: catalog.categories.map(describeCatalogEntry),
     subjects: catalog.subjects.map(describeCatalogEntry),
-    units: array(state.customUnits).filter(unit => unit?.id).map(({ id, name }) => ({ id, name })),
+    units: catalog.units.map(({ id, name }) => ({ id, name })),
     weekStart: state.weekStart === 1 ? 1 : 0,
     done: state.done && typeof state.done === 'object' ? state.done : {},
     entries
   };
 }
-function validUnit(state, unit) {
-  return basicUnits.includes(unit) || array(state.customUnits).some(item => item?.id === unit);
+function resolveUnit(tx, account, catalog, input, existing) {
+  if (input.unit !== 'custom') {
+    const { unit } = input;
+    if (!basicUnits.has(unit) && !catalog.units.some(item => item.id === unit) && !(unit && existing?.unit === unit)) {
+      invalid('진도 단위를 선택해 주세요.');
+    }
+    return { id: unit };
+  }
+  const name = string(input.unitName, 20, '단위 이름을 1~20자로 입력해 주세요.');
+  for (const [id, label] of basicUnits) {
+    if (label === name) return { id };
+  }
+  const normalized = name.toLowerCase();
+  const known = catalog.units.find(item => item.name.toLowerCase() === normalized);
+  if (known) return { id: known.id };
+  const id = 'unit-managed-' + snapshotVersion(normalized).slice(0, 24);
+  const customUnit = { kind: 'unit', entry: { id, name } };
+  tx.set(account.collection(collections.schedule).doc('unit_' + id), customUnit);
+  return { id, customUnit };
 }
-function scheduleEntry(kind, input, existing, state, id, catalog) {
+function scheduleEntry(kind, input, existing, id, catalog) {
   const data = input || {};
   const entry = { id };
   if (kind === 'routine') {
@@ -190,7 +209,6 @@ function scheduleEntry(kind, input, existing, state, id, catalog) {
     }
     entry.subjectId = subject?.id || existing?.subjectId || '';
     entry.subjectName = subject?.name || string(data.subjectName || existing?.subjectName, 60, '과목명을 입력해 주세요.');
-    if (!validUnit(state, data.unit) && !(data.unit && existing?.unit === data.unit)) invalid('학습 단위를 선택해 주세요.');
     entry.unit = data.unit;
     entry.text = string(data.text, 100, '진도 내용을 입력해 주세요.');
     entry.done = !!existing?.done;
@@ -236,6 +254,7 @@ async function changeStudy(db, uid, actor, data, operator, now) {
     }
     const removed = operation === 'remove';
     const { managed, editable, version, ...entry } = existing || { id };
+    let customUnit;
     if (removed) {
       if (!operator && category && catalog.subjects.some(subject => subject.categoryId === id)) {
         throw new HttpsError('failed-precondition', '카테고리의 과목을 먼저 옮기거나 삭제해 주세요.');
@@ -247,8 +266,9 @@ async function changeStudy(db, uid, actor, data, operator, now) {
       else {
         entry.categoryId = identifier(input.categoryId);
         if (!catalog.categories.some(item => item.id === entry.categoryId)) invalid('사용할 학습 카테고리를 선택해 주세요.');
-        if (!validUnit(state, input.unit) && !(input.unit && existing?.unit === input.unit)) invalid('기본 진도 단위를 선택해 주세요.');
-        entry.unit = input.unit;
+        const unit = resolveUnit(tx, account, catalog, input, existing);
+        entry.unit = unit.id;
+        customUnit = unit.customUnit;
         if (input.total !== undefined) {
           if (!Number.isSafeInteger(input.total) || input.total < 0) invalid('전체 분량은 0 이상의 정수로 입력해 주세요.');
           entry.total = input.total;
@@ -269,7 +289,7 @@ async function changeStudy(db, uid, actor, data, operator, now) {
     if (previous?.creationId) record.creationId = previous.creationId;
     tx.set(ref, record);
     if (operator) audit(tx, db, actor, { target: uid, kind, entryId: id, entryName: entry.name, operation }, now);
-    return record;
+    return customUnit ? { ...record, customUnit } : record;
   });
 }
 async function changeSchedule(db, uid, actor, data, operator, now) {
@@ -302,17 +322,21 @@ async function changeSchedule(db, uid, actor, data, operator, now) {
     }
     const source = previous?.source || (existing ? 'member' : 'admin');
     const memberCanEdit = source === 'member' || (operator ? data.memberCanEdit === true : previous.memberCanEdit);
-    let catalog;
+    let catalog, customUnit;
+    let input = data.entry || {};
     if (kind === 'plan' && operation !== 'remove') {
       catalog = studyCatalog(state, catalogRecords(await tx.get(catalogQuery(account))));
+      const unit = resolveUnit(tx, account, catalog, input, existing);
+      input = { ...input, unit: unit.id };
+      customUnit = unit.customUnit;
     }
-    const entry = operation === 'remove' ? { id } : scheduleEntry(kind, data.entry, existing, state, id, catalog);
+    const entry = operation === 'remove' ? { id } : scheduleEntry(kind, input, existing, id, catalog);
     const record = { kind, source, entry, memberCanEdit, version: snapshotVersion([previous?.version || '', entry, memberCanEdit]),
       removed: operation === 'remove', updatedAt: Date.now() };
     if (operation === 'create') record.creationId = identifier(data.creationId);
     tx.set(ref, record);
     if (operator) audit(tx, db, actor, { target: uid, kind, entryId: id, operation }, now);
-    return record;
+    return customUnit ? { ...record, customUnit } : record;
   });
 }
 

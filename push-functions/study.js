@@ -7,7 +7,7 @@
   function isCatalogKind(kind) { return kind === 'category' || kind === 'subject'; }
 
   function project(state, records) {
-    var categories = new Map(), subjects = new Map();
+    var categories = new Map(), subjects = new Map(), units = new Map();
     var archivedCategories = new Map(), archivedSubjects = new Map();
     var base = Array.isArray(state.categories) && state.categories.length ?
       state.categories : [{ id: 'c1', name: '공부', scope: 'study' }];
@@ -15,8 +15,15 @@
     (Array.isArray(state.subjects) ? state.subjects : []).forEach(function (entry) {
       if (entry && entry.id) subjects.set(entry.id, entry);
     });
+    (Array.isArray(state.customUnits) ? state.customUnits : []).forEach(function (entry) {
+      if (entry && entry.id && typeof entry.name === 'string') units.set(entry.id, entry);
+    });
     Object.keys(records).forEach(function (key) {
       var record = records[key];
+      if (record.kind === 'unit') {
+        units.set(record.entry.id, record.entry);
+        return;
+      }
       if (!isCatalogKind(record.kind)) return;
       var category = record.kind === 'category';
       var active = category ? categories : subjects;
@@ -41,6 +48,7 @@
         return category.id === 'c1' || category.scope === 'study' || usedCategories.has(category.id);
       }),
       subjects: Array.from(subjects.values()),
+      units: Array.from(units.values()),
       archivedCategories: archivedCategories,
       archivedSubjects: archivedSubjects
     };

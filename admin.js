@@ -94,6 +94,8 @@
       var status = state.issue ? '<p class="admin-alert" role="alert">' + esc(state.issue) + '</p>' :
         state.message ? '<p class="admin-status" role="status">' + esc(state.message) + '</p>' : '';
       main.innerHTML = heading + nav + status + (state.tab === 'members' ? membersView() : state.tab === 'notices' ? noticesView() : auditView());
+      var palette = main.querySelector('.admin-study-form .subject-palette');
+      if (palette) studyEditor.readColor = helpers.bindSubjectPalette(palette.closest('form'), state.calendar.subjects);
     }
 
     function membersView() {
@@ -255,6 +257,9 @@
       if (selected && ids.indexOf(selected) === -1) ids.push(selected);
       return ids.map(function (id) { return option(id, studyUnitName(calendar, id), selected); }).join('');
     }
+    function studyUnitFields(calendar, label, selected) {
+      return select('unit', label, studyUnitChoices(calendar, selected) + option('custom', '직접 추가', selected)) + helpers.unitNameField();
+    }
     function studyUnitName(calendar, id) {
       var unit = units[id] || calendar.units.find(function (entry) { return entry.id === id; });
       return unit ? unit.name : id || '';
@@ -312,9 +317,9 @@
       if (subject) {
         form += select('categoryId', '학습 카테고리', (calendar.categories.some(function (item) { return item.id === categoryId; }) ? '' :
           option('', '카테고리 선택', '')) + calendar.categories.map(function (item) { return option(item.id, item.name, categoryId); }).join('')) +
-          '<div class="admin-study-fields">' + select('unit', '기본 진도 단위', studyUnitChoices(calendar, entry.unit || 'lecture')) +
-          input('color', '과목 색상', subjectColor(entry.color), 'color') + '</div>' +
-          input('total', '전체 분량 (선택)', entry.total, 'number');
+          '<div class="admin-study-fields"><div>' + studyUnitFields(calendar, '기본 진도 단위', entry.unit || 'lecture') + '</div>' +
+          input('total', '전체 분량 (선택)', entry.total, 'number') + '</div>' +
+          helpers.subjectColorField(record ? entry.color : helpers.colors.blue.swatch, '과목 색상');
       }
       form += '<label class="admin-check admin-study-permission"><input type="checkbox" name="memberCanEdit"' + (entry.memberCanEdit ? ' checked' : '') +
         '><span>회원 수정·삭제 허용</span></label><div class="admin-dialog-actions">' +
@@ -337,13 +342,16 @@
       var data = new FormData(form), record = editor.record, uid = state.calendar.member.uid;
       var error = form.querySelector('[data-study-error]');
       var entry = { name: data.get('name') };
+      error.hidden = true;
       if (!remove && editor.kind === 'subject') {
         entry.categoryId = data.get('categoryId');
         entry.unit = data.get('unit');
+        entry.unitName = data.get('unitName');
         entry.total = Number(data.get('total'));
-        entry.color = record && data.get('color').toLowerCase() === subjectColor(record.color).toLowerCase() ? record.color || '' : data.get('color');
+        entry.color = editor.readColor();
+        if (entry.color === null) return;
       }
-      editor.busy = true; error.hidden = true; form.setAttribute('aria-busy', 'true');
+      editor.busy = true; form.setAttribute('aria-busy', 'true');
       form.querySelectorAll('button').forEach(function (button) { button.disabled = true; });
       var operation = remove ? 'remove' : record ? 'edit' : 'create';
       request({ action: 'study', kind: editor.kind, operation: operation, uid: uid, id: editor.id, version: record ? record.version : '',
@@ -420,7 +428,7 @@
           form += subjectField(calendar, selected, record && entry) +
             '<div data-subject-name' + (selected || entry.subjectId ? ' hidden' : '') + '>' + input('subjectName', '과목명', entry.subjectName, 'text', 60) + '</div>';
           var selectedUnit = entry.unit || selected && selected.unit || 'lecture';
-          form += select('unit', '단위', studyUnitChoices(calendar, selectedUnit)) +
+          form += studyUnitFields(calendar, '단위', selectedUnit) +
             input('text', '진도 내용', record ? helpers.planLabel(entry) : '', 'text', 100);
         }
       } else form += input('title', '제목', entry.title, 'text', 60);
@@ -453,7 +461,7 @@
       if (!state.calendar || dialog.getAttribute('aria-busy') === 'true') return;
       var data = new FormData(form), entry = {};
       if (!remove && form.dataset.kind === 'plan' && !data.has('subjectId')) return;
-      ['date', 'endDate', 'startDate', 'subjectId', 'subjectName', 'unit', 'text', 'title', 'repeat', 'remindAt', 'routineIcon', 'todoIcon', 'color'].forEach(function (name) {
+      ['date', 'endDate', 'startDate', 'subjectId', 'subjectName', 'unit', 'unitName', 'text', 'title', 'repeat', 'remindAt', 'routineIcon', 'todoIcon', 'color'].forEach(function (name) {
         if (data.has(name)) entry[name] = data.get(name);
       });
       entry.days = data.getAll('days').map(Number); entry.interval = Number(data.get('interval'));
@@ -650,7 +658,13 @@
     });
     panel.addEventListener('change', function (event) {
       var field = event.target;
-      if (!dialog || !field.form) return;
+      if (!field.form) return;
+      if (field.name === 'unit' && field.form.querySelector('[data-unit-name]')) {
+        field.form.dataset.unitChanged = 'true';
+        helpers.syncUnitFields(field.form);
+        return;
+      }
+      if (!dialog) return;
       if (field.name === 'noticePhotos') addNoticePhotos(field);
       else if (field.name === 'kind') {
         var data = new FormData(field.form);
@@ -665,8 +679,7 @@
         category.textContent = categoryName(state.calendar, subject); category.hidden = !category.textContent;
         if (subject && !field.form.dataset.exists && !field.form.dataset.unitChanged &&
             Array.prototype.some.call(unit.options, function (option) { return option.value === subject.unit; })) unit.value = subject.unit;
-      } else if (field.name === 'unit') field.form.dataset.unitChanged = 'true';
-      else if (field.name === 'date' || field.name === 'endDate') {
+      } else if (field.name === 'date' || field.name === 'endDate') {
         var summary = dialog.querySelector('[data-range-summary]');
         var period = rangeText(field.form.elements.date.value, field.form.elements.endDate.value);
         if (summary) { summary.querySelector('span').textContent = period; summary.hidden = !period; }

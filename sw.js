@@ -1,4 +1,4 @@
-var CACHE = 'planner-v53';
+var CACHE = 'planner-v54';
 var ASSETS = ['./', './index.html', './style.css', './app.js', './admin.css', './admin.js', './firebase-config.js', './manifest.webmanifest',
   './push-functions/schedule.js', './push-functions/study.js', './icons/favicon-16.png', './icons/favicon-32.png', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
   './icons/kakao-mark.svg', './icons/google-g.png', './fonts/noto-sans-kr-titles.woff2'];
