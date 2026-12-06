@@ -632,8 +632,8 @@ function routineRate(it,days){
   for(var i=0;i<days;i++){if(d<it.startDate)break;if(isSched(it,d)){sch++;if(isDone(it,d))dn++;}d=addDays(d,-1);}
   return sch?Math.round(dn/sch*100):null;
 }
-function unitInfo(id){return UNITS[id]||LEGACY_UNITS[id]||byId(customUnits(),id);}
-function currentPlanUnit(id){return UNITS[id]||byId(customUnits(),id)?id:'lecture';}
+function unitInfo(id,custom){return UNITS[id]||LEGACY_UNITS[id]||byId(custom||customUnits(),id);}
+function currentPlanUnit(id,custom){return UNITS[id]||byId(custom||customUnits(),id)?id:'lecture';}
 function planLabel(p){
   if(p.text)return p.text;
   if(p.from!=null){
@@ -1123,7 +1123,13 @@ function render(){
       HaruAdmin.mount(app,fb.user.uid,function(payload){return plannerCall('plannerAdmin',payload);},{
         icon:icon,esc:esc,today:today,dateLabel:dateLabel,shortDate:shortDate,parseYmd:parseYmd,addDays:addDays,monthStart:monthStart,bindDateRange:bindDateRange,
         planEnd:planEnd,planLabel:planLabel,repeatLabel:repeatLabel,weekdays:WD,units:Object.assign({},UNITS,LEGACY_UNITS),itemIcons:ITEM_ICONS,colors:BLOCK_COLORS,
-        subjectColorField:subjectColorField,bindSubjectPalette:bindSubjectPalette,unitNameField:unitNameField,syncUnitFields:syncUnitFields
+        subjectColorField:subjectColorField,bindSubjectPalette:bindSubjectPalette,unitNameField:unitNameField,syncUnitFields:syncUnitFields,
+        calendarUI:{openDay:openDay,closeDay:closeDay,openSheet:openSheet,closeSheet:closeSheet,entryMenu:calendarEntryMenu,dateChip:scheduleDateChip,
+          refreshDay:function(date){if(dayPresentation){dayDate=date;renderDay();}},
+          openAssignment:function(kind,options){
+            if(kind==='plan')planForm(null,options);
+            else itemForm('todo',null,Object.assign({},options,{composer:true,remote:true,calendar:true}));
+          }}
       });
     }else if(managementEnabled()&&!management.checked)showLaunch(app,tb);
     else app.innerHTML='<div class="login"><h1>관리자 패널</h1><p>'+ (managementEnabled()?'관리자 권한이 필요한 화면이에요.':'관리자 패널을 준비 중이에요.') +'</p><a class="btn block" href="/">하루로 돌아가기</a></div>';
@@ -1181,7 +1187,7 @@ setInterval(updateTimerClocks,1000);
 
 /* ---------- sheets & forms ---------- */
 var sheetDel=null,sheetTrigger=null,phoneCheck=null;
-var dayDate=null,dayContent='';
+var dayDate=null,dayContent='',dayPresentation=null;
 function topModal(){
   var sheet=$('#modal'),day=$('#day-modal');
   return !sheet.hidden?sheet:!day.hidden?day:null;
@@ -1208,29 +1214,39 @@ function dayRoutineGroup(rows,date){
 }
 function renderDay(){
   if(!dayDate)return;
-  var tasks=tasksFor(dayDate),title=dateLabel(dayDate),heading=$('#dayTitle');
+  var title=dateLabel(dayDate),heading=$('#dayTitle'),summary=$('#daySummary');
   if(heading.textContent!==title)heading.textContent=title;
-  var showLife=S.calendarView!=='study',showStudy=S.calendarView!=='life',summary=$('#daySummary'),rate=taskRate(tasks,S.calendarView);
-  $('#day-modal [data-a="quickAddTodo"]').hidden=!showLife;
-  $('#day-modal [data-a="addPlan"]').hidden=!showStudy;
+  var content,rate;
+  if(dayPresentation){
+    var day=dayPresentation.content(dayDate);
+    rate=day.rate;content=day.entries;
+  }else{
+    var tasks=tasksFor(dayDate),showLife=S.calendarView!=='study',showStudy=S.calendarView!=='life';
+    $('#day-modal [data-a="quickAddTodo"]').hidden=!showLife;
+    $('#day-modal [data-a="addPlan"]').hidden=!showStudy;
+    rate=taskRate(tasks,S.calendarView);
+    content=(showStudy?dayGroup('학습 계획',orderedDayRows(tasks.plans,'plan',dayDate),'subjects',dayDate):'')+
+      (showLife?dayGroup(S.calendarView==='life'?'계획':'생활 계획',orderedDayRows(tasks.todos,'todo',dayDate),'task',dayDate)+
+        dayRoutineGroup(tasks.routines,dayDate):'');
+  }
   summary.hidden=!rate.total;
   if(rate.total)summary.textContent=rate.total+'개 중 '+rate.done+'개 완료';
-  var content=(showStudy?dayGroup('학습 계획',orderedDayRows(tasks.plans,'plan',dayDate),'subjects',dayDate):'')+
-    (showLife?dayGroup(S.calendarView==='life'?'계획':'생활 계획',orderedDayRows(tasks.todos,'todo',dayDate),'task',dayDate)+
-      dayRoutineGroup(tasks.routines,dayDate):'');
   if(!content)content='<div class="day-empty"><span class="section-mark">'+icon('today')+'</span><p>이날은 일정이 없어요.</p></div>';
   if(content!==dayContent){$('#dayEntries').innerHTML=content;dayContent=content;}
 }
-function openDay(date,pointer,origin){
+function openDay(date,pointer,origin,presentation){
   var m=$('#day-modal'),enter=pointer&&!prefersReducedMotion();
-  dayDate=date;
+  dayDate=date;dayPresentation=presentation||null;
+  var actions=presentation?presentation.actions:
+    '<button class="btn primary" data-a="quickAddTodo" aria-haspopup="dialog">'+icon('plus')+'생활 계획 추가</button>'+
+    '<button class="btn" data-a="addPlan" aria-haspopup="dialog">'+icon('subjects')+'학습 계획 추가</button>';
   m.innerHTML='<div class="day-scrim" data-a="closeDay"></div><div class="day-stage">'+
     '<section class="day-dialog" role="dialog" aria-labelledby="dayTitle">'+
       '<header class="day-dialog-head"><span class="section-mark">'+icon('today')+'</span><div><h3 id="dayTitle" tabindex="-1"></h3><div id="daySummary" hidden></div></div>'+
         '<button class="x" data-a="closeDay" aria-label="하루 일정 닫기">'+icon('close')+'</button></header>'+
       '<div id="dayEntries" class="day-entries"></div>'+
-      '<footer class="day-actions"><button class="btn primary" data-a="quickAddTodo" aria-haspopup="dialog">'+icon('plus')+'생활 계획 추가</button>'+
-        '<button class="btn" data-a="addPlan" aria-haspopup="dialog">'+icon('subjects')+'학습 계획 추가</button></footer></section></div>';
+      '<footer class="day-actions">'+actions+'</footer></section></div>';
+  if(presentation)m.querySelector('.day-dialog').addEventListener('click',presentation.onClick);
   m.hidden=false;m.className='';dayContent='';
   syncModalAccess();renderDay();
   if(enter){
@@ -1247,9 +1263,11 @@ function closeDay(pointer){
   if(!dayDate)return;
   var m=$('#day-modal'),dialog=m.querySelector('.day-dialog');
   function clear(){
+    var restore=dayPresentation&&dayPresentation.restoreFocus;
     dayDate=null;dayContent='';m.hidden=true;m.innerHTML='';m.className='';
+    dayPresentation=null;
     syncModalAccess();
-    if(ui.planTransfer)focusPlanTransfer();else focusPlanDay();
+    if(restore)restore();else if(ui.planTransfer)focusPlanTransfer();else focusPlanDay();
   }
   if(!pointer||prefersReducedMotion()||!dialog.animate){clear();return;}
   if(m.classList.contains('day-closing'))return;
@@ -1329,7 +1347,7 @@ function openSheet(title,body,onSubmit,onDelete,afterSave,presentation){
   var pointer=presentation&&presentation.pointer!==undefined?presentation.pointer:!(active&&active.matches(':focus-visible'));
   var animate=pointer&&!prefersReducedMotion();
   var enter=m.hidden&&animate,composerEnter=composer&&animate&&!m.querySelector('.schedule-composer');
-  var calendar=ui.tab==='subjects'&&!ui.studyManage;
+  var calendar=(presentation&&presentation.calendar)||(ui.tab==='subjects'&&!ui.studyManage);
   if(m.hidden){sheetTrigger=presentation&&presentation.trigger||active;coverDay(true,enter);}
   m.classList.toggle('sheet-over-day',!!dayDate);
   m.classList.remove('sheet-closing');
@@ -1376,7 +1394,7 @@ function openSheet(title,body,onSubmit,onDelete,afterSave,presentation){
         var current=document.activeElement;
         closeSheet(trackPointer?animateSave:current&&!current.matches(':focus-visible'));
       }
-      save();render();
+      if(!(presentation&&presentation.remote)){save();render();}
       if(afterSave)afterSave(value);
     }
     if(result&&typeof result.then==='function'){
@@ -1390,6 +1408,7 @@ function openSheet(title,body,onSubmit,onDelete,afterSave,presentation){
       finish(result);
     }
   });
+  return form;
 }
 function openFocusStopwatch(pointer,trigger){
   openSheet('집중 스톱워치',
@@ -1713,6 +1732,20 @@ function composerFields(input,label,options,saveLabel,date){
   return '<div class="composer-entry">'+input+composerClose()+'</div>'+
     '<div class="composer-tools" role="group" aria-label="'+label+'">'+(date||'')+options.map(composerTool).join('')+composerSave(saveLabel)+'</div>'+composerPanels(options);
 }
+function assignmentDateOption(item){
+  return {id:'date',label:'날짜',mark:'today',date:true,text:planDates(item),
+    body:pickerField('시작일','date','date',item.date)+pickerField('종료일 (선택)','date','endDate',item.endDate||'')};
+}
+function assignmentDates(fd){
+  var date=fd.get('date'),endDate=fd.get('endDate');
+  if(!validPlanDate(date))return formError('시작일을 선택해 주세요.','date');
+  if(endDate&&(!validPlanDate(endDate)||endDate<date))return formError('종료일은 시작일 이후로 선택해 주세요.','date');
+  return {date:date,endDate:endDate>date?endDate:undefined};
+}
+function assignmentFields(assignment){
+  return '<div class="assignment-options"><p class="assignment-member">배정 대상 <strong>'+esc(assignment.memberName)+'</strong></p>'+
+    '<label><input type="checkbox" name="memberCanEdit">회원 수정·삭제 허용</label></div>';
+}
 function showComposerOption(active,expanded,pointer){
   var form=active.form,button=form.querySelector('.composer-tool[aria-expanded="true"]');
   var current=form.querySelector('.composer-disclosure:not([hidden])');
@@ -1761,7 +1794,10 @@ function updateComposerTool(form,field,value,fallback,mark){
 function syncComposerTool(input){
   var name=input.name,form=input.form;
   if(!form||!form.classList.contains('schedule-composer'))return;
-  if(name==='date'||name==='startDate'){
+  if((name==='date'||name==='endDate')&&form.elements.endDate){
+    var date=form.elements.date.value,endDate=form.elements.endDate.value;
+    updateComposerTool(form,'date',validPlanDate(date)?planDates({date:date,endDate:validPlanDate(endDate)?endDate:''}):'','날짜');
+  }else if(name==='date'||name==='startDate'){
     var start=name==='startDate',fullDate=form.querySelector('.item-edit-tools');
     var label=validPlanDate(input.value)?(start?'시작일 ':'')+(fullDate?dateLabel(input.value):shortDate(input.value)):'';
     updateComposerTool(form,name,label,start?'시작일':'날짜');
@@ -1774,13 +1810,15 @@ function syncComposerTool(input){
     updateComposerTool(form,'repeat',cadence,'반복');
   }
 }
-function todoComposer(item,ranged){
+function todoComposer(item,ranged,assignment){
   var options=[
-    {id:'remindAt',label:'알림 시간',mark:'bell',body:pickerField(ranged?'시작일 알림 시간 (선택)':'알림 시간 (선택)','time','remindAt','')+reminderHint()},
-    {id:'blockColor',label:'블록 색상',mark:'palette',body:blockColorField('')}
+    {id:'remindAt',label:'알림 시간',mark:'bell',body:pickerField(ranged?'시작일 알림 시간 (선택)':'알림 시간 (선택)','time','remindAt','')+(assignment?'':reminderHint())},
+    {id:'blockColor',label:'블록 색상',mark:'palette',body:blockColorField('')+
+      (assignment?'<div class="fld"><span>생활 계획 아이콘</span>'+itemIconChoices('todoIcon','생활 계획 아이콘','','task')+'</div>':'')}
   ];
-  if(!ranged)options.unshift({id:'date',label:'날짜',mark:'today',date:true,text:shortDate(item.date),body:pickerField('날짜','date','date',item.date)});
-  return composerFields('<input id="quickTodoTitle" name="title" maxlength="60" autocomplete="off" enterkeyhint="done" aria-label="계획 제목" placeholder="계획을 입력하세요">','생활 계획 설정',options,'계획 저장',ranged?scheduleDateChip(item):'');
+  if(assignment)options.unshift(assignmentDateOption(item));
+  else if(!ranged)options.unshift({id:'date',label:'날짜',mark:'today',date:true,text:shortDate(item.date),body:pickerField('날짜','date','date',item.date)});
+  return composerFields('<input id="quickTodoTitle" name="title" maxlength="60" autocomplete="off" enterkeyhint="done" aria-label="계획 제목" placeholder="계획을 입력하세요">','생활 계획 설정',options,'계획 저장',ranged&&!assignment?scheduleDateChip(item):'');
 }
 function itemIconChoices(field,label,selected,defaultIcon){
   var choices=[defaultIcon].concat(Object.keys(ITEM_ICONS)).map(function(id){
@@ -1836,18 +1874,21 @@ function itemEditor(item,isR,ranged){
 }
 function itemForm(type,item,presentation){
   if(item&&!canEditSchedule(item))return;
-  var isR=type==='routine',addingWithComposer=presentation&&presentation.composer;
+  var isR=type==='routine',addingWithComposer=presentation&&presentation.composer,assignment=presentation&&presentation.assignment;
   var it=item||{title:'',date:addingWithComposer?(presentation.date||dayDate||ui.planDate):ui.date,
     endDate:presentation&&presentation.endDate,days:[0,1,2,3,4,5,6],startDate:ui.date};
   var ranged=!isR&&planEnd(it)!==it.date;
-  var body=item?itemEditor(it,isR,ranged):addingWithComposer?todoComposer(it,ranged):
+  var body=item?itemEditor(it,isR,ranged):addingWithComposer?todoComposer(it,ranged,assignment):
     '<label class="fld"><span>제목</span><input name="title" maxlength="60" value="" placeholder="예: 스트레칭"></label>'+
     routineIconField(it.routineIcon)+routineRepeatFields(it,false)+pickerField('시작일','date','startDate',it.startDate)+
     pickerField('알림 시간 (선택)','time','remindAt',it.remindAt)+reminderHint();
-  openSheet((isR?'루틴·습관':'계획')+(item?' 수정':' 추가'),body,function(fd){
+  if(assignment)body+=assignmentFields(assignment);
+  openSheet((isR?'루틴·습관':assignment?'생활 계획':'계획')+(item?' 수정':' 추가'),body,function(fd){
     var title=fd.get('title').trim(),repeat=fd.get('repeat'),selected=fd.getAll('days').map(Number);
-    var startDate=fd.get('startDate'),date=ranged?it.date:fd.get('date'),gap=Number(fd.get('interval'));
     if(!title)return formError('제목을 입력해 주세요.');
+    var dates=assignment&&assignmentDates(fd);
+    if(assignment&&!dates)return false;
+    var startDate=fd.get('startDate'),date=assignment?dates.date:ranged?it.date:fd.get('date'),gap=Number(fd.get('interval'));
     if(isR){
       if(!startDate)return formError('시작일을 선택해 주세요.','startDate');
       if(repeat==='weekly'&&!selected.length)return formError('요일을 하나 이상 선택해 주세요.','repeat');
@@ -1867,17 +1908,19 @@ function itemForm(type,item,presentation){
       else{delete o.repeat;delete o.interval;}
     }else{
       o.date=date;
-      if(!item&&ranged)o.endDate=it.endDate;
+      if(assignment&&dates.endDate)o.endDate=dates.endDate;
+      if(!assignment&&!item&&ranged)o.endDate=it.endDate;
       setBlockColor(o,fd.get('blockColor'));
     }
     if(fd.get('remindAt'))o.remindAt=fd.get('remindAt');else delete o.remindAt;
+    if(assignment)return assignment.save(o,fd.has('memberCanEdit'));
     if(item&&item.managed)return memberScheduleChange(type,'edit',item,{entry:o});
     if(!item)S.items.push(o);
     if(addingWithComposer&&ui.tab==='subjects'&&!ui.studyManage){if(dayDate)dayDate=date;ui.planDate=date;}
   },item?function(){return removeEditableEntry(type,item.id);}:null,null,item?Object.assign({},presentation,{composer:true}):presentation);
 }
-function unitIds(selected){
-  var keys=Object.keys(UNITS).concat(customUnits().map(function(unit){return unit.id;}));
+function unitIds(selected,custom){
+  var keys=Object.keys(UNITS).concat((custom||customUnits()).map(function(unit){return unit.id;}));
   if(LEGACY_UNITS[selected])keys.push(selected);
   return keys;
 }
@@ -1892,15 +1935,17 @@ function unitNameField(){
 function unitFields(label,selected){
   return '<label class="fld"><span>'+label+'</span><select name="unit" data-c="progressUnit">'+unitOptions(selected)+'</select></label>'+unitNameField();
 }
-function readUnit(fd,managed){
+function readUnit(fd,managed,available){
+  var custom=available||customUnits();
   var id=fd.get('unit');
-  if(id!=='custom')return unitInfo(id)?id:formError('단위를 선택해 주세요.','unit');
+  if(id!=='custom')return unitInfo(id,custom)?id:formError('단위를 선택해 주세요.','unit');
   var name=fd.get('unitName').trim();
   if(!name||name.length>20)return formError('단위 이름을 1~20자로 입력해 주세요.','unit');
-  var existing=Object.keys(UNITS).concat(customUnits().map(function(unit){return unit.id;})).filter(function(key){
-    return unitInfo(key).name.toLowerCase()===name.toLowerCase();
-  })[0];
+  var normalized=name.toLowerCase();
+  var existing=Object.keys(UNITS).find(function(key){return UNITS[key].name.toLowerCase()===normalized;});
   if(existing)return existing;
+  var existingCustom=custom.find(function(unit){return unit.name.toLowerCase()===normalized;});
+  if(existingCustom)return existingCustom.id;
   if(managed)return 'custom';
   var unit={id:'unit-'+uid(),name:name};
   S.customUnits.push(unit);return unit.id;
@@ -1917,7 +1962,8 @@ function planPicker(field,label,value,name,groups){
     '<span class="plan-picker-value"><small>'+icon(field==='subjectId'?'subjects':'layers')+label+'</small><strong>'+esc(name)+'</strong></span>'+icon('down')+'</button>';
   var choices=groups.map(function(group){
     var options=group.options.map(function(option){
-      return '<button type="button" class="plan-picker-option" role="option" tabindex="-1" aria-selected="'+(option.id===value)+'" data-a="choosePlanOption" data-value="'+esc(option.id)+'"><span>'+esc(option.name)+'</span>'+icon('check')+'</button>';
+      return '<button type="button" class="plan-picker-option" role="option" tabindex="-1" aria-selected="'+(option.id===value)+'" data-a="choosePlanOption" data-value="'+esc(option.id)+'"'+
+        (option.defaultUnit?' data-unit="'+esc(option.defaultUnit)+'"':'')+'><span>'+esc(option.name)+'</span>'+icon('check')+'</button>';
     }).join('');
     return group.name?'<div class="plan-picker-group" role="group" aria-label="'+esc(group.name)+'"><div class="plan-picker-caption" aria-hidden="true">'+esc(group.name)+'</div>'+options+'</div>':options;
   }).join('');
@@ -2032,40 +2078,55 @@ function validPlanDate(date){return /^\d{4}-\d{2}-\d{2}$/.test(date)&&ymd(parseY
 function planForm(plan,options){
   options=options||{};
   if(plan&&!canEditSchedule(plan))return;
-  var fallback=plan&&planSubject(plan),s0=fallback||subj(options.subjectId)||studyCatalog().subjects[0];
+  var assignment=options.assignment;
+  var available=assignment?assignment.subjects:orderById(studyCatalog().subjects,S.subjectOrder,function(subject){return subject.id;});
+  var categories=assignment?assignment.categories:studyCategories();
+  var custom=assignment?assignment.units:customUnits();
+  var fallback=plan&&planSubject(plan),s0=fallback||byId(available,options.subjectId)||available[0];
   if(!s0){
+    if(assignment)return;
     if(!studyCategories().length){toast('먼저 학습 카테고리를 추가해 주세요.');categoryForm(null);return;}
     toast('먼저 과목을 추가해 주세요');subjectForm(null,null,options);return;
   }
   var date=options.date||(ui.tab==='today'?ui.date:ui.planDate);
-  var p=plan||{subjectId:s0.id,date:date,endDate:options.endDate,unit:options.unit||currentPlanUnit(s0.unit)};
-  var unitId=unitInfo(p.unit)?p.unit:currentPlanUnit(s0.unit);
-  var groups=studyCategories().map(function(c){
-    return {name:c.name,options:subjectsIn(c.id)};
+  var p=plan||{subjectId:s0.id,date:date,endDate:options.endDate,unit:options.unit||currentPlanUnit(s0.unit,custom)};
+  var unitId=unitInfo(p.unit,custom)?p.unit:currentPlanUnit(s0.unit,custom);
+  var choices=available.map(function(subject){return {id:subject.id,name:subject.name,categoryId:subject.categoryId,defaultUnit:currentPlanUnit(subject.unit,custom)};});
+  var groups=categories.map(function(c){
+    return {name:c.name,options:choices.filter(function(subject){return subject.categoryId===c.id;})};
   }).filter(function(group){return group.options.length;});
-  var other=studyCatalog().subjects.filter(function(s){return !byId(studyCategories(),s.categoryId);});
+  var other=choices.filter(function(s){return !byId(categories,s.categoryId);});
   if(other.length)groups.push({name:'미분류',options:other});
-  if(fallback&&!subj(fallback.id))groups.unshift({name:'기존 계획의 과목',options:[fallback]});
-  var units=unitIds(unitId).map(function(id){return {id:id,name:unitInfo(id).name};});
+  if(fallback&&!byId(available,fallback.id))groups.unshift({name:'기존 계획의 과목',options:[fallback]});
+  var units=unitIds(unitId,custom).map(function(id){return {id:id,name:unitInfo(id,custom).name};});
   units.push({id:'custom',name:'직접 추가'});
   var subjectPicker=planPicker('subjectId','과목',s0.id,s0.name,groups);
-  var unitPicker=planPicker('unit','단위',unitId,unitInfo(unitId).name,[{options:units}]);
+  var unitPicker=planPicker('unit','단위',unitId,unitInfo(unitId,custom).name,[{options:units}]);
   var input='<input name="content" maxlength="100" autocomplete="off" enterkeyhint="done" aria-label="진도 내용" value="'+esc(plan?planLabel(plan):'')+'" placeholder="'+esc(progressExample(unitId))+'">';
-  var body=composerEditor(scheduleDateChip(p,!!plan),input,'저장')+
+  var dateOption=assignment&&assignmentDateOption(p);
+  var body=composerEditor(dateOption?composerTool(dateOption):scheduleDateChip(p,!!plan),input,'저장')+
     '<div class="plan-composer-fields">'+subjectPicker.button+unitPicker.button+(plan?composerDelete():'')+'</div>'+unitNameField();
+  if(assignment)body+=composerPanels([dateOption])+assignmentFields(assignment);
   openSheet('진도 계획'+(plan?' 수정':' 추가'),body,function(fd){
     var current=plan&&scheduleById('plan',plan.id);
     var o=plan?(current&&current.managed===plan.managed?current:null):{id:uid(),done:false,date:p.date};
-    var selected=fd.get('subjectId'),subject=subj(selected)||(fallback&&fallback.id===selected?fallback:null);
+    var selected=fd.get('subjectId'),subject=assignment?byId(available,selected):subj(selected)||(fallback&&fallback.id===selected?fallback:null);
     if(!o||!subject)return formError('과목 또는 계획을 찾을 수 없습니다.','subjectId');
     if(plan&&plan.managed)o=Object.assign({},plan);
     var text=fd.get('content').trim();
     if(!text)return formError('진도 내용을 입력해 주세요.');
-    var unit=readUnit(fd,plan&&plan.managed);if(!unit)return false;
+    var unit=readUnit(fd,assignment||plan&&plan.managed,custom);if(!unit)return false;
     if(!plan&&p.endDate&&p.endDate>p.date)o.endDate=p.endDate;
     if(plan&&planLabel(o)!==text){delete o.from;delete o.to;delete o.n;}
     if(o.unit!==unit){delete o.from;delete o.to;delete o.n;}
     o.subjectId=selected;o.unit=unit;o.text=text;
+    if(assignment){
+      var dates=assignmentDates(fd);
+      if(!dates)return false;
+      o.date=dates.date;o.endDate=dates.endDate;
+      if(unit==='custom')o.unitName=fd.get('unitName');
+      return assignment.save(o,fd.has('memberCanEdit'));
+    }
     if(plan&&plan.managed){
       o.subjectName=subject.name;
       if(unit==='custom')o.unitName=fd.get('unitName');
@@ -2077,7 +2138,8 @@ function planForm(plan,options){
       if(dayDate)dayDate=o.date;
     }
   },plan?function(){return removeEditableEntry('plan',plan.id);}:null,null,
-  {composer:true,pointer:options.pointer,trigger:options.trigger,pickerPanels:subjectPicker.panel+unitPicker.panel});
+  {composer:true,pointer:options.pointer,trigger:options.trigger,pickerPanels:subjectPicker.panel+unitPicker.panel,
+    remote:!!assignment,calendar:!!assignment});
   var form=$('#modal form');
   form.addEventListener('keydown',planPickerKey);
   form.addEventListener('click',function(e){
@@ -2380,16 +2442,23 @@ function finishPlanRange(first,last){
   switchPlanDate(first,true);focusPlanDay();
   openCalendarAdd(first,last,true);
 }
+function calendarEntryMenu(includeRoutine,attributes){
+  var options=[{kind:'plan',mark:'subjects',title:'공부 계획'},{kind:'todo',mark:'task',title:'생활 계획'}];
+  if(includeRoutine)options.push({kind:'routine',mark:'repeat',title:'루틴'});
+  return '<div class="menu">'+options.map(function(option){
+    return '<button type="button" '+attributes(option.kind)+'><span class="section-mark">'+icon(option.mark)+'</span>'+
+      '<span><b>'+option.title+'</b></span>'+icon('right')+'</button>';
+  }).join('')+'</div>';
+}
 function openCalendarAdd(date,endDate,pointer,trigger){
   if(S.calendarView!=='all'){
     A.addCalendarEntry({kind:S.calendarView==='life'?'todo':'plan',date:date,endDate:endDate},pointer,trigger);
     return;
   }
-  var options=[{kind:'plan',mark:'subjects',title:'공부 계획'},{kind:'todo',mark:'task',title:'생활 계획'}].map(function(option){
-    return '<button type="button" data-a="addCalendarEntry" data-kind="'+option.kind+'" data-date="'+esc(date)+'"'+
-      (endDate?' data-end-date="'+esc(endDate)+'"':'')+'><span class="section-mark">'+icon(option.mark)+'</span><span><b>'+option.title+'</b></span>'+icon('right')+'</button>';
-  }).join('');
-  openSheet('일정 추가',scheduleDateChip({date:date,endDate:endDate})+'<div class="menu">'+options+'</div>',null,null,null,{pointer:pointer,trigger:trigger});
+  var choices=calendarEntryMenu(false,function(kind){
+    return 'data-a="addCalendarEntry" data-kind="'+kind+'" data-date="'+esc(date)+'"'+(endDate?' data-end-date="'+esc(endDate)+'"':'');
+  });
+  openSheet('일정 추가',scheduleDateChip({date:date,endDate:endDate})+choices,null,null,null,{pointer:pointer,trigger:trigger});
 }
 var A={
   openNotices:function(d,pointer,trigger){
@@ -2498,10 +2567,7 @@ var A={
     var form=option.form,field=option.closest('.plan-picker-panel').dataset.field;
     var changed=form.elements[field].value!==d.value;
     setPlanPickerValue(form,field,d.value);
-    if(field==='subjectId'&&changed){
-      var subject=subj(d.value);
-      if(subject)setPlanPickerValue(form,'unit',currentPlanUnit(subject.unit));
-    }
+    if(field==='subjectId'&&changed&&option.dataset.unit)setPlanPickerValue(form,'unit',option.dataset.unit);
     var trigger=closePlanPicker(form,pointer);
     syncUnitFields(form);
     if(field==='unit'&&d.value==='custom')form.elements.unitName.focus({preventScroll:true});
@@ -2812,7 +2878,7 @@ document.addEventListener('keydown',function(e){
   else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
 });
 document.addEventListener('input',function(e){
-  if(/^(date|startDate|remindAt|interval)$/.test(e.target.name))syncComposerTool(e.target);
+  if(/^(date|endDate|startDate|remindAt|interval)$/.test(e.target.name))syncComposerTool(e.target);
 });
 document.addEventListener('change',function(e){
   var t=e.target;

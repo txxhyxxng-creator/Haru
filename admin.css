@@ -40,9 +40,16 @@
 .admin-workspace[data-selected="true"] .admin-members { display: none; }
 .admin-workspace[data-selected="true"] .admin-placeholder { display: block; }
 .admin-calendar { --plan-date-height: 44px; max-width: none; padding-inline: 6px; border-radius: 16px; }
-.admin-calendar-head { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; }
+.admin-calendar-head { display: grid; grid-template-columns: 44px minmax(0, 1fr) 88px; align-items: center; text-align: center; }
 .admin-month-button { display: grid; place-items: center; min-width: 44px; height: 44px; border-radius: 10px; }
 .admin-month-button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.admin-calendar-add { color: var(--accent-ink); background: var(--accent-soft); }
+.assignment-options { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; margin-top: 10px; padding-top: 5px; border-top: 1px solid var(--line); }
+.assignment-member { min-width: 0; margin: 0; color: var(--sub); font-size: .8125rem; overflow-wrap: anywhere; }
+.assignment-member strong { margin-inline-start: 3px; color: var(--text); }
+.assignment-options label { display: flex; gap: 7px; align-items: center; min-height: 44px; max-width: 100%; color: var(--sub); font-size: .8125rem; overflow-wrap: anywhere; }
+.assignment-options input { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--accent-ink); }
+.schedule-composer .composer-date > span { min-width: 0; overflow-wrap: anywhere; }
 .admin-weekdays, .admin-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .admin-weekdays { margin: 7px 0 4px; text-align: center; color: var(--sub); font-size: .8125rem; font-weight: 650; }
 .admin-weekdays span, .admin-day { color: var(--weekend-color, inherit); }

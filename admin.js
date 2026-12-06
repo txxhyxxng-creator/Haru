@@ -51,6 +51,7 @@
     var trigger = null;
     var recipientPicker, photoPicker;
     var units = helpers.units;
+    var calendarUI = helpers.calendarUI;
     root.innerHTML = '<div class="admin-panel"></div>';
     var panel = root.firstElementChild;
     var main = panel.appendChild(document.createElement('div'));
@@ -75,6 +76,8 @@
       return api(payload).catch(function (error) {
         if (error.code === 'functions/permission-denied' || error.code === 'functions/unauthenticated') {
           closeDialog(false);
+          calendarUI.closeSheet();
+          calendarUI.closeDay();
           state.members = []; state.calendar = null; state.notices = []; state.audit = [];
           main.innerHTML = '<div class="admin-access"><h1>관리자 패널</h1><p>관리자 권한을 확인할 수 없어요.</p><a href="/" class="btn">하루로 돌아가기</a></div>';
           state.denied = true;
@@ -96,6 +99,7 @@
       main.innerHTML = heading + nav + status + (state.tab === 'members' ? membersView() : state.tab === 'notices' ? noticesView() : auditView());
       var palette = main.querySelector('.admin-study-form .subject-palette');
       if (palette) studyEditor.readColor = helpers.bindSubjectPalette(palette.closest('form'), state.calendar.subjects);
+      if (state.tab === 'members' && state.calendar) calendarUI.refreshDay(state.date);
     }
 
     function membersView() {
@@ -154,16 +158,18 @@
       var subject = calendar.subjects.find(function (item) { return item.id === entry.subjectId; });
       return (subject ? subject.name : entry.subjectName || '학습') + ' · ' + helpers.planLabel(entry);
     }
-    function daySchedule(calendar, date) {
-      var entries = entriesOn(calendar, date);
+    function entryDone(calendar, date, record) {
+      var entry = record.entry, completionDate = record.kind === 'todo' ? entry.date : date;
+      return record.kind === 'plan' ? entry.done : !!(calendar.done[completionDate] && calendar.done[completionDate][entry.id]);
+    }
+    function daySchedule(calendar, date, entries, dialogView) {
       if (!entries.length) return '<p class="admin-empty">이날은 일정이 없어요.</p>';
       return '<div class="admin-agenda">' + Object.keys(scheduleMarks).map(function (kind) {
         var group = entries.filter(function (record) { return record.kind === kind; });
         if (!group.length) return '';
-        var mark = scheduleMarks[kind], headingId = 'admin-agenda-' + kind;
+        var mark = scheduleMarks[kind], headingId = 'admin-agenda-' + (dialogView ? 'day-' : '') + kind;
         var rows = group.map(function (record) {
-          var entry = record.entry, completionDate = kind === 'todo' ? entry.date : date;
-          var done = kind === 'plan' ? entry.done : !!(calendar.done[completionDate] && calendar.done[completionDate][entry.id]);
+          var entry = record.entry, done = entryDone(calendar, date, record);
           var meta = (done ? '완료' : '미완료') + (record.source === 'admin' ? ' · 관리자 배정' : '');
           return '<button type="button" class="admin-schedule-row" data-admin="editSchedule" data-value="' + esc(kind + ':' + entry.id) + '">' +
             '<span class="section-mark">' + icon(done ? 'check' : mark) + '</span><span><strong>' + esc(titleFor(record, calendar)) + '</strong><small>' + esc(meta) + '</small></span>' + icon('right') + '</button>';
@@ -203,11 +209,13 @@
           (date === helpers.today() ? ' aria-current="date"' : '') + '><span>' + current.getDate() + '</span>' + (count ? '<i aria-hidden="true"></i>' : '') + '</button>';
       }
       var monthTitle = first.slice(0, 4) + '년 ' + Number(first.slice(5, 7)) + '월';
-      return '<div class="admin-calendar plan-calendar"><div class="admin-calendar-head">' + action('month', '이전 달', '-1', 'admin-month-button', 'left') +
-        '<h3 aria-live="polite">' + monthTitle + '</h3>' + action('month', '다음 달', '1', 'admin-month-button', 'right') + '</div>' +
+      return '<div class="admin-calendar plan-calendar"><div class="admin-calendar-head"><div class="plan-prev">' +
+        action('month', '이전 달', '-1', 'admin-month-button', 'left') + '</div><h3 aria-live="polite">' + monthTitle + '</h3>' +
+        '<div class="plan-next"><button type="button" class="admin-month-button admin-calendar-add" data-admin="calendarAdd" aria-label="캘린더에서 일정 추가" aria-haspopup="dialog">' +
+        icon('plus') + '</button>' + action('month', '다음 달', '1', 'admin-month-button', 'right') + '</div></div>' +
         '<div class="admin-weekdays" aria-hidden="true">' + headings + '</div><div class="admin-days">' + days + '</div></div>' +
         '<div class="admin-section-head"><h3>' + esc(helpers.dateLabel(state.date)) + '</h3>' +
-        action('addSchedule', '일정 추가', undefined, 'btn primary', 'plus') + '</div>' + daySchedule(calendar, state.date);
+        action('addSchedule', '일정 추가', undefined, 'btn primary', 'plus') + '</div>' + daySchedule(calendar, state.date, entriesOn(calendar, state.date));
     }
 
     function selectCalendarDate(date) {
@@ -216,6 +224,85 @@
       var selected = panel.querySelector('.admin-day[aria-pressed="true"]');
       if (selected) selected.focus({ preventScroll: true });
       return selected;
+    }
+    function openMemberDay(date, element, pointer) {
+      var origin = element.getBoundingClientRect();
+      selectCalendarDate(date);
+      calendarUI.openDay(date, pointer, origin, {
+        actions: action('dayAdd', '생활 계획 추가', 'todo', 'btn primary', 'plus') + action('dayAdd', '학습 계획 추가', 'plan', 'btn', 'subjects'),
+        content: function (day) {
+          var calendar = state.calendar, entries = entriesOn(calendar, day);
+          return { entries: entries.length ? daySchedule(calendar, day, entries, true) : '',
+            rate: { total: entries.length, done: entries.filter(function (entry) { return entryDone(calendar, day, entry); }).length } };
+        },
+        restoreFocus: function () {
+          var day = panel.querySelector('.admin-day[aria-pressed="true"]');
+          if (day) day.focus({ preventScroll: true });
+        },
+        onClick: function (event) {
+          var control = event.target.closest('[data-admin]');
+          if (!control) return;
+          if (control.dataset.admin === 'dayAdd') openAssignment(control.dataset.value, { date: state.date }, control, event.detail > 0 || event.pointerType === 'touch');
+          if (control.dataset.admin === 'editSchedule') {
+            calendarUI.closeDay();
+            editSchedule(control.dataset.value, panel.querySelector('.admin-day[aria-pressed="true"]'));
+          }
+        }
+      });
+    }
+    function openScheduleMenu(draft, element, pointer) {
+      var choices = calendarUI.entryMenu(!draft.endDate, function (kind) { return 'data-schedule-kind="' + kind + '"'; });
+      var form = calendarUI.openSheet('일정 추가', calendarUI.dateChip(draft) + choices, null, null, null,
+        { calendar: true, pointer: pointer, trigger: element });
+      form.addEventListener('click', function (event) {
+        var choice = event.target.closest('[data-schedule-kind]');
+        if (choice) openAssignment(choice.dataset.scheduleKind, draft, element, event.detail > 0 || event.pointerType === 'touch');
+      });
+    }
+    function openAssignment(kind, draft, element, pointer) {
+      var calendar = state.calendar, member = calendar.member;
+      if (kind === 'routine') {
+        calendarUI.closeSheet();
+        scheduleForm(null, kind, element, { startDate: draft.date });
+        return;
+      }
+      if (kind === 'plan' && !calendar.subjects.length) {
+        var empty = '<div class="admin-study-prompt"><p>이 회원의 과목을 먼저 등록해 주세요.</p>' +
+          action('memberView', '학습 카테고리 열기', 'study', 'btn', 'layers') + '</div>';
+        var form = calendarUI.openSheet('학습 계획 추가', empty, null, null, null, { calendar: true, pointer: pointer, trigger: element });
+        form.querySelector('[data-admin]').addEventListener('click', function () {
+          calendarUI.closeSheet();
+          calendarUI.closeDay();
+          showMemberView('study');
+        });
+        return;
+      }
+      var id = key(), creationId = key();
+      calendarUI.openAssignment(kind, { date: draft.date, endDate: draft.endDate, pointer: pointer, trigger: element,
+        assignment: {
+          memberName: memberName(member), subjects: calendar.subjects, categories: calendar.categories, units: calendar.units,
+          save: function (entry, memberCanEdit) {
+            return request({ action: 'schedule', uid: member.uid, id: id, creationId: creationId, kind: kind, operation: 'create', entry: entry,
+              memberCanEdit: memberCanEdit }).then(function () {
+              if (panel.isConnected && state.selected === member.uid && state.tab === 'members') {
+                state.date = entry.date;
+                loadCalendar(member.uid, '일정을 추가했어요.');
+              }
+            });
+          }
+        }
+      });
+    }
+    function showMemberView(view) {
+      if (state.memberView === view && !dialog) return;
+      closeDialog(false);
+      studyEditor = null; state.memberView = view; state.message = ''; state.issue = '';
+      render();
+      panel.querySelector('.admin-member-nav [aria-pressed="true"]').focus({ preventScroll: true });
+    }
+    function editSchedule(value, element) {
+      var record = state.calendar.entries.find(function (entry) { return entry.kind + ':' + entry.entry.id === value; });
+      if (record) scheduleForm(record, record.kind, element);
     }
 
     function closeDialog(restore) {
@@ -408,29 +495,17 @@
       var calendar = state.calendar;
       if (!calendar) return;
       var entry = record ? record.entry : draft || {};
-      var rangeDraft = !record && entry.range === true;
       var period = kind === 'routine' ? '' : rangeText(entry.date, entry.endDate);
       var selected = calendar.subjects.find(function (subject) { return subject.id === entry.subjectId; });
-      if (!record) selected = calendar.subjects[0];
       var form = '<form data-admin-form="schedule" data-id="' + esc(entry.id || key()) + '" data-kind="' + kind + '" data-version="' + esc(record ? record.version : '') + '"' +
-        (record ? ' data-exists="true"' : ' data-creation="' + key() + '"') + (rangeDraft ? ' data-range="true"' : '') +
+        (record ? ' data-exists="true"' : ' data-creation="' + key() + '"') +
         '><div class="admin-editor-context"><p class="admin-editor-member">' + esc(memberName(calendar.member)) + '</p>' +
         '<span class="admin-range-summary" data-range-summary' + (period ? '' : ' hidden') + '>' + icon('calendar') + '<span>' + esc(period) + '</span></span></div>';
-      if (!record) {
-        var kinds = rangeDraft ? ['plan', 'todo'] : ['plan', 'todo', 'routine'];
-        form += select('kind', '일정 종류', kinds.map(function (id) { return option(id, labels[id], kind); }).join(''));
-      }
       if (kind === 'plan') {
-        if (!selected && !record) {
-          form += '<div class="admin-study-prompt"><p>이 회원의 과목을 먼저 등록해 주세요.</p>' +
-            action('memberView', '학습 카테고리 열기', 'study', 'btn', 'layers') + '</div>';
-        } else {
-          form += subjectField(calendar, selected, record && entry) +
-            '<div data-subject-name' + (selected || entry.subjectId ? ' hidden' : '') + '>' + input('subjectName', '과목명', entry.subjectName, 'text', 60) + '</div>';
-          var selectedUnit = entry.unit || selected && selected.unit || 'lecture';
-          form += studyUnitFields(calendar, '단위', selectedUnit) +
-            input('text', '진도 내용', record ? helpers.planLabel(entry) : '', 'text', 100);
-        }
+        form += subjectField(calendar, selected, entry) +
+          '<div data-subject-name' + (selected || entry.subjectId ? ' hidden' : '') + '>' + input('subjectName', '과목명', entry.subjectName, 'text', 60) + '</div>';
+        var selectedUnit = entry.unit || selected && selected.unit || 'lecture';
+        form += studyUnitFields(calendar, '단위', selectedUnit) + input('text', '진도 내용', helpers.planLabel(entry), 'text', 100);
       } else form += input('title', '제목', entry.title, 'text', 60);
       if (kind === 'routine') {
         var days = entry.days || [0, 1, 2, 3, 4, 5, 6];
@@ -448,13 +523,12 @@
         form += '<div class="admin-date-fields">' + input('remindAt', '알림 시간 (선택)', entry.remindAt, 'time') + select(field, '아이콘', iconChoices(entry[field])) + '</div>';
         if (kind === 'todo') form += select('color', '색상', colorChoices(entry.color));
       }
-      var canSave = kind !== 'plan' || selected || record;
-      if (canSave && (!record || record.source === 'admin')) {
+      if (!record || record.source === 'admin') {
         form += '<label class="admin-check"><input type="checkbox" name="memberCanEdit"' + ((record || entry).memberCanEdit ? ' checked' : '') +
           '><span>회원이 일정 수정·삭제 가능</span></label>';
       }
-      form += (canSave ? '<div class="admin-dialog-actions">' + (record ? action('removeSchedule', '삭제', undefined, 'btn danger', 'trash') : '') +
-        '<button type="submit" class="btn primary">' + (record ? '변경 저장' : '일정 추가') + '</button></div>' : '') + '</form>';
+      form += '<div class="admin-dialog-actions">' + (record ? action('removeSchedule', '삭제', undefined, 'btn danger', 'trash') : '') +
+        '<button type="submit" class="btn primary">' + (record ? '변경 저장' : '일정 추가') + '</button></div></form>';
       openDialog(labels[kind] + (record ? ' 수정' : ' 추가'), form, element);
     }
     function saveSchedule(form, remove) {
@@ -660,25 +734,16 @@
       var field = event.target;
       if (!field.form) return;
       if (field.name === 'unit' && field.form.querySelector('[data-unit-name]')) {
-        field.form.dataset.unitChanged = 'true';
         helpers.syncUnitFields(field.form);
         return;
       }
       if (!dialog) return;
       if (field.name === 'noticePhotos') addNoticePhotos(field);
-      else if (field.name === 'kind') {
-        var data = new FormData(field.form);
-        var draft = { date: data.get('date') || data.get('startDate'), endDate: data.get('endDate'),
-          range: field.form.dataset.range === 'true', memberCanEdit: data.has('memberCanEdit') };
-        scheduleForm(null, field.value, trigger, draft);
-        dialog.querySelector('[name="kind"]').focus({ preventScroll: true });
-      } else if (field.name === 'subjectId') {
+      else if (field.name === 'subjectId') {
         var subject = state.calendar.subjects.find(function (item) { return item.id === field.value; });
-        var category = dialog.querySelector('[data-subject-category]'), unit = field.form.elements.unit;
+        var category = dialog.querySelector('[data-subject-category]');
         dialog.querySelector('[data-subject-name]').hidden = Boolean(field.value);
         category.textContent = categoryName(state.calendar, subject); category.hidden = !category.textContent;
-        if (subject && !field.form.dataset.exists && !field.form.dataset.unitChanged &&
-            Array.prototype.some.call(unit.options, function (option) { return option.value === subject.unit; })) unit.value = subject.unit;
       } else if (field.name === 'date' || field.name === 'endDate') {
         var summary = dialog.querySelector('[data-range-summary]');
         var period = rangeText(field.form.elements.date.value, field.form.elements.endDate.value);
@@ -725,13 +790,7 @@
           studyEditor = null; collapsed.clear();
           state.selected = ''; state.calendar = null; state.pending = ''; ++state.request; render();
           break;
-        case 'memberView':
-          if (state.memberView === value && !dialog) break;
-          closeDialog(false);
-          studyEditor = null; state.memberView = value; state.message = ''; state.issue = '';
-          render();
-          panel.querySelector('.admin-member-nav [aria-pressed="true"]').focus({ preventScroll: true });
-          break;
+        case 'memberView': showMemberView(value); break;
         case 'foldStudy':
           if (collapsed.has(value)) collapsed.delete(value); else collapsed.add(value);
           control.setAttribute('aria-expanded', String(!collapsed.has(value)));
@@ -758,16 +817,14 @@
           control.form.querySelector('[data-study-error]').hidden = true;
           break;
         case 'removeStudy': saveStudy(control.form, true); break;
-        case 'date': selectCalendarDate(control.dataset.date); break;
+        case 'date': openMemberDay(control.dataset.date, control, event.detail > 0 || event.pointerType === 'touch'); break;
         case 'month':
           state.date = helpers.monthStart(state.date, Number(value)); render();
           panel.querySelector('[data-admin="month"][data-value="' + value + '"]').focus({ preventScroll: true });
           break;
-        case 'addSchedule': scheduleForm(null, 'plan', control); break;
-        case 'editSchedule':
-          var record = state.calendar.entries.find(function (entry) { return entry.kind + ':' + entry.entry.id === value; });
-          if (record) scheduleForm(record, record.kind, control);
-          break;
+        case 'calendarAdd':
+        case 'addSchedule': openScheduleMenu({ date: state.date }, control, event.detail > 0 || event.pointerType === 'touch'); break;
+        case 'editSchedule': editSchedule(value, control); break;
         case 'removeSchedule': saveSchedule(control.form, true); break;
         case 'newNotice': noticeForm(null, control); break;
         case 'editNotice':
@@ -791,9 +848,9 @@
     helpers.bindDateRange(panel, '.admin-day', {
       mouse: true,
       blocked: function () { return Boolean(dialog); },
-      select: function (first, last) {
-        var day = selectCalendarDate(first);
-        if (first !== last) scheduleForm(null, 'plan', day, { date: first, endDate: last, range: true });
+      select: function (first, last, button) {
+        if (first === last) openMemberDay(first, button, true);
+        else openScheduleMenu({ date: first, endDate: last }, selectCalendarDate(first), true);
       }
     });
     loadMembers(false);
