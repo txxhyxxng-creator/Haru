@@ -1097,7 +1097,7 @@ function render(){
     tb.hidden=true;$('#timerbar').hidden=true;body.classList.remove('timing');
     if(management.operator&&window.HaruAdmin){
       HaruAdmin.mount(app,fb.user.uid,function(payload){return plannerCall('plannerAdmin',payload);},{
-        icon:icon,esc:esc,today:today,dateLabel:dateLabel,parseYmd:parseYmd,addDays:addDays,monthStart:monthStart,
+        icon:icon,esc:esc,today:today,dateLabel:dateLabel,shortDate:shortDate,parseYmd:parseYmd,addDays:addDays,monthStart:monthStart,bindDateRange:bindDateRange,
         planEnd:planEnd,planLabel:planLabel,repeatLabel:repeatLabel,weekdays:WD,units:Object.assign({},UNITS,LEGACY_UNITS),itemIcons:ITEM_ICONS,colors:BLOCK_COLORS
       });
     }else if(managementEnabled()&&!management.checked)showLaunch(app,tb);
@@ -2329,8 +2329,7 @@ function cancelPlanTransfer(pointer){
   ui.planTransfer=null;
   switchPlanDate(date,pointer);openDay(date,pointer);
 }
-function finishPlanRange(start,end){
-  var first=start<end?start:end,last=start<end?end:start;
+function finishPlanRange(first,last){
   switchPlanDate(first,true);focusPlanDay();
   openCalendarAdd(first,last,true);
 }
@@ -2630,51 +2629,87 @@ function finishSwipe(e,cancel){
 }
 document.addEventListener('pointerup',function(e){finishSwipe(e,false);});
 document.addEventListener('pointercancel',function(e){finishSwipe(e,true);});
-var planTouch=null;
-function clearPlanTouch(){
-  if(!planTouch)return;
-  clearTimeout(planTouch.timer);
-  if(planTouch.active)Array.prototype.forEach.call(document.querySelectorAll('.plan-day.drag-mark'),function(button){button.classList.remove('drag-mark');});
-  planTouch=null;
-}
-function paintPlanTouch(){
-  var start=planTouch.start,end=planTouch.end,first=start<end?start:end,last=start<end?end:start;
-  Array.prototype.forEach.call(document.querySelectorAll('.plan-day'),function(button){
-    button.classList.toggle('drag-mark',button.dataset.date>=first&&button.dataset.date<=last);
-  });
-}
-document.addEventListener('touchstart',function(e){
-  clearPlanTouch();
-  var button=e.target.closest('.plan-day');
-  if(!button||ui.planTransfer||e.touches.length!==1)return;
-  var touch=e.touches[0],date=button.dataset.date;
-  planTouch={start:date,end:date,button:button,x:touch.clientX,y:touch.clientY,active:false,timer:setTimeout(function(){
-    if(!document.contains(button)){clearPlanTouch();return;}
-    planTouch.active=true;paintPlanTouch();
-  },360)};
-},{passive:true});
-document.addEventListener('touchmove',function(e){
-  if(!planTouch)return;
-  var touch=e.touches[0],x=touch.clientX,y=touch.clientY;
-  if(!planTouch.active){
-    if(Math.abs(x-planTouch.x)>8||Math.abs(y-planTouch.y)>8)clearPlanTouch();
-    return;
+function bindDateRange(root,selector,options){
+  var gesture=null,suppressClick=false;
+  function dateButton(target){
+    var button=target&&target.closest(selector);
+    return button&&root.contains(button)?button:null;
   }
-  if(!e.cancelable){clearPlanTouch();return;}
-  e.preventDefault();
-  var hit=document.elementFromPoint(x,y),button=hit&&hit.closest('.plan-day');
-  if(button&&button.dataset.date!==planTouch.end){planTouch.end=button.dataset.date;paintPlanTouch();}
-},{passive:false});
-document.addEventListener('touchend',function(e){
-  var gesture=planTouch;clearPlanTouch();
-  if(!gesture||!gesture.active)return;
-  e.preventDefault();
-  if(gesture.start!==gesture.end)finishPlanRange(gesture.start,gesture.end);
-  else A.planDay({date:gesture.start},true,gesture.button);
-},{passive:false});
-document.addEventListener('touchcancel',clearPlanTouch);
+  function clear(){
+    if(!gesture)return;
+    clearTimeout(gesture.timer);
+    if(gesture.active)Array.prototype.forEach.call(root.querySelectorAll(selector+'.drag-mark'),function(button){button.classList.remove('drag-mark');});
+    gesture=null;
+  }
+  function paint(){
+    var first=gesture.start<gesture.end?gesture.start:gesture.end,last=gesture.start>gesture.end?gesture.start:gesture.end;
+    Array.prototype.forEach.call(root.querySelectorAll(selector),function(button){
+      button.classList.toggle('drag-mark',button.dataset.date>=first&&button.dataset.date<=last);
+    });
+  }
+  function begin(button,point,pointerId){
+    if(!button||options.blocked&&options.blocked())return;
+    var date=button.dataset.date;
+    gesture={start:date,end:date,button:button,x:point.clientX,y:point.clientY,pointerId:pointerId,active:false,timer:setTimeout(function(){
+      if(!root.contains(button)){clear();return;}
+      if(pointerId!==undefined){
+        try{button.setPointerCapture(pointerId);}catch(e){clear();return;}
+      }
+      gesture.active=true;paint();
+    },360)};
+  }
+  function update(point,event){
+    var x=point.clientX,y=point.clientY;
+    if(!gesture.active){
+      if(Math.abs(x-gesture.x)>8||Math.abs(y-gesture.y)>8)clear();
+      return;
+    }
+    if(!root.contains(gesture.button)||!event.cancelable){clear();return;}
+    event.preventDefault();
+    var hit=dateButton(document.elementFromPoint(x,y));
+    if(hit&&hit.dataset.date!==gesture.end){gesture.end=hit.dataset.date;paint();}
+  }
+  function finish(event){
+    var selection=gesture;clear();
+    if(!selection||!selection.active||!root.contains(selection.button))return;
+    event.preventDefault();
+    suppressClick=selection.pointerId!==undefined;
+    var first=selection.start<selection.end?selection.start:selection.end;
+    var last=selection.start>selection.end?selection.start:selection.end;
+    options.select(first,last,selection.button);
+  }
+  root.addEventListener('touchstart',function(e){
+    clear();
+    if(e.touches.length===1)begin(dateButton(e.target),e.touches[0]);
+  },{passive:true});
+  root.addEventListener('touchmove',function(e){if(gesture&&gesture.pointerId===undefined)update(e.touches[0],e);},{passive:false});
+  root.addEventListener('touchend',finish,{passive:false});
+  root.addEventListener('touchcancel',clear);
+  root.addEventListener('contextmenu',function(e){if(gesture&&dateButton(e.target))e.preventDefault();});
+  if(!options.mouse)return;
+  root.addEventListener('pointerdown',function(e){
+    suppressClick=false;
+    if(e.pointerType==='mouse'&&e.button===0){clear();begin(dateButton(e.target),e,e.pointerId);}
+  });
+  root.addEventListener('pointermove',function(e){if(gesture&&e.pointerId===gesture.pointerId)update(e,e);});
+  root.addEventListener('pointerup',function(e){if(gesture&&e.pointerId===gesture.pointerId)finish(e);});
+  function cancelPointer(e){if(gesture&&e.pointerId===gesture.pointerId)clear();}
+  root.addEventListener('pointercancel',cancelPointer);
+  root.addEventListener('lostpointercapture',cancelPointer);
+  root.addEventListener('pointerout',function(e){
+    if(gesture&&e.pointerId===gesture.pointerId&&!gesture.active&&!gesture.button.contains(e.relatedTarget))clear();
+  });
+  root.addEventListener('click',function(e){
+    if(suppressClick&&e.detail&&dateButton(e.target)){e.preventDefault();e.stopPropagation();}
+    suppressClick=false;
+  },true);
+}
+bindDateRange(document,'.plan-day',{
+  blocked:function(){return !!ui.planTransfer;},
+  select:function(first,last,button){if(first!==last)finishPlanRange(first,last);else A.planDay({date:first},true,button);}
+});
 document.addEventListener('contextmenu',function(e){
-  if((planTouch||e.pointerType==='touch'||window.matchMedia('(hover: none)').matches)&&!e.target.closest('input,textarea,select,[contenteditable]'))e.preventDefault();
+  if((e.pointerType==='touch'||window.matchMedia('(hover: none)').matches)&&!e.target.closest('input,textarea,select,[contenteditable]'))e.preventDefault();
 });
 document.addEventListener('click',function(e){
   if(!e.target.closest('.calendar-picker'))closeCalendarPicker();

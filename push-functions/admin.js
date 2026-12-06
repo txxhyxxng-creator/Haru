@@ -125,7 +125,10 @@ async function memberCalendar(db, uid, authClient) {
   });
   return {
     member: { ...accountInfo(member), nickname: nicknameOf(data) },
-    subjects: array(state.subjects).filter(subject => subject?.id).map(({ id, name, unit, color }) => ({ id, name, unit, color: color || '' })),
+    categories: array(state.categories).filter(category => category?.id && typeof category.name === 'string')
+      .map(({ id, name }) => ({ id, name })),
+    subjects: array(state.subjects).filter(subject => subject?.id)
+      .map(({ id, name, categoryId, unit, color }) => ({ id, name, categoryId: categoryId || '', unit, color: color || '' })),
     units: array(state.customUnits).filter(unit => unit?.id).map(({ id, name }) => ({ id, name })),
     weekStart: state.weekStart === 1 ? 1 : 0,
     done: state.done && typeof state.done === 'object' ? state.done : {},

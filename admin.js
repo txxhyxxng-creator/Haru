@@ -162,7 +162,7 @@
       for (var date = start; date <= end; date = helpers.addDays(date, 1)) {
         var current = helpers.parseYmd(date), count = entriesOn(calendar, date).length;
         var label = helpers.dateLabel(date) + (count ? ', 일정 ' + count + '개' : '');
-        days += '<button type="button" class="admin-day' + (date < first || date > last ? ' outside' : '') + '" data-admin="date" data-value="' + date + '"' +
+        days += '<button type="button" class="admin-day' + (date < first || date > last ? ' outside' : '') + '" data-admin="date" data-date="' + date + '"' +
           ' data-weekday="' + current.getDay() + '" aria-label="' + esc(label) + '" aria-pressed="' + (date === state.date) + '"' +
           (date === helpers.today() ? ' aria-current="date"' : '') + '><span>' + current.getDate() + '</span>' + (count ? '<i aria-hidden="true"></i>' : '') + '</button>';
       }
@@ -187,6 +187,14 @@
         '<div class="admin-section-head"><h3>' + esc(helpers.dateLabel(state.date)) + '</h3>' +
         action('addSchedule', '일정 추가', undefined, 'btn primary', 'plus') + '</div><div class="admin-schedule-list">' +
         (rows || '<p class="admin-empty">이날은 일정이 없어요.</p>') + '</div></section>';
+    }
+
+    function selectCalendarDate(date) {
+      state.date = date;
+      render();
+      var selected = panel.querySelector('.admin-day[aria-pressed="true"]');
+      if (selected) selected.focus({ preventScroll: true });
+      return selected;
     }
 
     function closeDialog(restore) {
@@ -230,20 +238,52 @@
       var choices = option('', '기본', selected) + Object.keys(helpers.colors).map(function (id) { return option(id, helpers.colors[id].name, selected); }).join('');
       return selected && /^#[0-9a-f]{6}$/i.test(selected) ? choices + option(selected, '현재 지정 색상', selected) : choices;
     }
-    function scheduleForm(record, kind, element) {
+    function categoryName(calendar, subject) {
+      if (!subject) return '';
+      var category = (calendar.categories || []).find(function (entry) { return entry.id === subject.categoryId; });
+      return category ? category.name : subject.categoryId === 'c1' ? '공부' : '미분류';
+    }
+    function subjectField(calendar, selected) {
+      var groups = (calendar.categories || []).map(function (category) { return { id: category.id, name: category.name, subjects: [] }; });
+      var other = [];
+      calendar.subjects.forEach(function (subject) {
+        var group = groups.find(function (category) { return category.id === subject.categoryId; });
+        if (group) group.subjects.push(subject);
+        else other.push(subject);
+      });
+      var uncategorized = other.filter(function (subject) { return subject.categoryId !== 'c1'; });
+      groups.push({ name: '공부', subjects: other.filter(function (subject) { return subject.categoryId === 'c1'; }) },
+        { name: '미분류', subjects: uncategorized });
+      var selectedId = selected ? selected.id : '', currentCategory = categoryName(calendar, selected);
+      var choices = groups.map(function (group) {
+        if (!group.subjects.length) return '';
+        return '<optgroup label="' + esc(group.name) + '">' + group.subjects.map(function (subject) { return option(subject.id, subject.name, selectedId); }).join('') + '</optgroup>';
+      }).join('');
+      return '<label class="fld admin-subject-field"><span class="admin-subject-label">과목 <small data-subject-category' + (currentCategory ? '' : ' hidden') + '>' +
+        esc(currentCategory) + '</small></span><select name="subjectId">' + choices + option('', '과목명 직접 입력', selectedId) + '</select></label>';
+    }
+    function rangeText(first, last) {
+      return first && last && first < last ? helpers.shortDate(first) + ' ~ ' + helpers.shortDate(last) : '';
+    }
+    function scheduleForm(record, kind, element, draft) {
       var calendar = state.calendar;
       if (!calendar) return;
-      var entry = record ? record.entry : {};
+      var entry = record ? record.entry : draft || {};
+      var rangeDraft = !record && entry.range === true;
+      var period = kind === 'routine' ? '' : rangeText(entry.date, entry.endDate);
       var selected = calendar.subjects.find(function (subject) { return subject.id === entry.subjectId; });
       if (!record) selected = calendar.subjects[0];
       var form = '<form data-admin-form="schedule" data-id="' + esc(entry.id || key()) + '" data-kind="' + kind + '" data-version="' + esc(record ? record.version : '') + '"' +
-        (record ? ' data-exists="true"' : ' data-creation="' + key() + '"') + '><p class="admin-editor-member">' + esc(memberName(calendar.member)) + '</p>';
+        (record ? ' data-exists="true"' : ' data-creation="' + key() + '"') + (rangeDraft ? ' data-range="true"' : '') +
+        '><div class="admin-editor-context"><p class="admin-editor-member">' + esc(memberName(calendar.member)) + '</p>' +
+        '<span class="admin-range-summary" data-range-summary' + (period ? '' : ' hidden') + '>' + icon('calendar') + '<span>' + esc(period) + '</span></span></div>';
       if (!record) {
-        form += select('kind', '일정 종류', ['plan', 'todo', 'routine'].map(function (id) { return option(id, labels[id], kind); }).join(''));
+        var kinds = rangeDraft ? ['plan', 'todo'] : ['plan', 'todo', 'routine'];
+        form += select('kind', '일정 종류', kinds.map(function (id) { return option(id, labels[id], kind); }).join(''));
       }
       if (kind === 'plan') {
         var subjectId = selected ? selected.id : '';
-        form += select('subjectId', '과목', calendar.subjects.map(function (subject) { return option(subject.id, subject.name, subjectId); }).join('') + option('', '과목명 직접 입력', subjectId)) +
+        form += subjectField(calendar, selected) +
           '<div data-subject-name' + (subjectId ? ' hidden' : '') + '>' + input('subjectName', '과목명', entry.subjectName, 'text', 60) + '</div>';
         var selectedUnit = entry.unit || selected && selected.unit || 'lecture';
         var choices = Object.keys(units).map(function (id) { return option(id, units[id].name, selectedUnit); })
@@ -252,7 +292,7 @@
       } else form += input('title', '제목', entry.title, 'text', 60);
       if (kind === 'routine') {
         var days = entry.days || [0, 1, 2, 3, 4, 5, 6];
-        form += input('startDate', '시작일', entry.startDate || state.date, 'date') + select('repeat', '반복',
+        form += input('startDate', '시작일', entry.startDate || entry.date || state.date, 'date') + select('repeat', '반복',
           option('weekly', '요일마다', entry.repeat || 'weekly') + option('interval', '일정 간격으로', entry.repeat || 'weekly')) +
           '<div class="admin-repeat-days" data-repeat="weekly"' + (entry.repeat === 'interval' ? ' hidden' : '') + '>' + helpers.weekdays.map(function (name, index) {
             return '<label><input type="checkbox" name="days" value="' + index + '"' + (days.indexOf(index) !== -1 ? ' checked' : '') + '><span>' + name + '</span></label>';
@@ -267,7 +307,7 @@
         if (kind === 'todo') form += select('color', '색상', colorChoices(entry.color));
       }
       if (!record || record.source === 'admin') {
-        form += '<label class="admin-check"><input type="checkbox" name="memberCanEdit"' + (record && record.memberCanEdit ? ' checked' : '') +
+        form += '<label class="admin-check"><input type="checkbox" name="memberCanEdit"' + ((record || entry).memberCanEdit ? ' checked' : '') +
           '><span>회원이 일정 수정·삭제 가능</span></label>';
       }
       form += '<div class="admin-dialog-actions">' + (record ? action('removeSchedule', '삭제', undefined, 'btn danger', 'trash') : '') +
@@ -474,8 +514,25 @@
       var field = event.target;
       if (!dialog || !field.form) return;
       if (field.name === 'noticePhotos') addNoticePhotos(field);
-      else if (field.name === 'kind') scheduleForm(null, field.value, trigger);
-      else if (field.name === 'subjectId') dialog.querySelector('[data-subject-name]').hidden = !!field.value;
+      else if (field.name === 'kind') {
+        var data = new FormData(field.form);
+        var draft = { date: data.get('date') || data.get('startDate'), endDate: data.get('endDate'),
+          range: field.form.dataset.range === 'true', memberCanEdit: data.has('memberCanEdit') };
+        scheduleForm(null, field.value, trigger, draft);
+        dialog.querySelector('[name="kind"]').focus({ preventScroll: true });
+      } else if (field.name === 'subjectId') {
+        var subject = state.calendar.subjects.find(function (item) { return item.id === field.value; });
+        var category = dialog.querySelector('[data-subject-category]'), unit = field.form.elements.unit;
+        dialog.querySelector('[data-subject-name]').hidden = Boolean(subject);
+        category.textContent = categoryName(state.calendar, subject); category.hidden = !category.textContent;
+        if (subject && !field.form.dataset.exists && !field.form.dataset.unitChanged &&
+            Array.prototype.some.call(unit.options, function (option) { return option.value === subject.unit; })) unit.value = subject.unit;
+      } else if (field.name === 'unit') field.form.dataset.unitChanged = 'true';
+      else if (field.name === 'date' || field.name === 'endDate') {
+        var summary = dialog.querySelector('[data-range-summary]');
+        var period = rangeText(field.form.elements.date.value, field.form.elements.endDate.value);
+        summary.querySelector('span').textContent = period; summary.hidden = !period;
+      }
       else if (field.name === 'repeat') dialog.querySelectorAll('[data-repeat]').forEach(function (group) { group.hidden = group.dataset.repeat !== field.value; });
       else if (field.name === 'audience') {
         dialog.querySelector('[data-recipients]').hidden = field.value === 'all';
@@ -512,10 +569,7 @@
         case 'member': loadCalendar(value); break;
         case 'moreMembers': if (state.pending !== 'members') loadMembers(true); break;
         case 'membersBack': state.selected = ''; state.calendar = null; state.pending = ''; ++state.request; render(); break;
-        case 'date':
-          state.date = value; render();
-          panel.querySelector('.admin-day[aria-pressed="true"]').focus({ preventScroll: true });
-          break;
+        case 'date': selectCalendarDate(control.dataset.date); break;
         case 'month':
           state.date = helpers.monthStart(state.date, Number(value)); render();
           panel.querySelector('[data-admin="month"][data-value="' + value + '"]').focus({ preventScroll: true });
@@ -543,6 +597,14 @@
         case 'dropRecipient': recipientPicker.selected.delete(value); renderRecipients(); break;
         case 'moreAudit': if (state.pending !== 'audit') loadAudit(true); break;
         case 'closeDialog': closeDialog(true); break;
+      }
+    });
+    helpers.bindDateRange(panel, '.admin-day', {
+      mouse: true,
+      blocked: function () { return Boolean(dialog); },
+      select: function (first, last) {
+        var day = selectCalendarDate(first);
+        if (first !== last) scheduleForm(null, 'plan', day, { date: first, endDate: last, range: true });
       }
     });
     loadMembers(false);
