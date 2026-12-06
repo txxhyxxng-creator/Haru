@@ -198,6 +198,7 @@ h2 button svg, .link svg { width: 16px; height: 16px; }
 .item-row-icon { display: inline-flex; margin-inline-end: 6px; vertical-align: -.18em; color: var(--list-ink, var(--accent-ink)); }
 .item-row-icon svg { width: 16px; height: 16px; }
 .row.done .row-title { color: var(--sub); text-decoration: line-through; }
+.day-group .row.done .row-title { text-decoration: none; }
 .row.done .item-row-icon { color: inherit; }
 .row-sub { display: block; font-size: .875rem; color: var(--sub); overflow-wrap: anywhere; }
 .swipe-row { --swipe-action-width: 72px; position: relative; isolation: isolate; min-width: 0; overflow: hidden; border-radius: 14px; touch-action: pan-y; }
@@ -732,7 +733,7 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.plan-band.done { text-decoration: line-through; }
+.plan-band.done { color: var(--sub); }
 .plan-form-date { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 10px; border-radius: 10px; color: var(--accent-ink); background: var(--accent-soft); font-size: .875rem; font-weight: 650; }
 .plan-form-date svg { width: 16px; height: 16px; }
 .stats-focus { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: 46px; padding: 5px 12px; border: 1px solid #dfe7fb; border-radius: 14px; color: var(--accent-ink); background: #f8faff; text-align: start; }
