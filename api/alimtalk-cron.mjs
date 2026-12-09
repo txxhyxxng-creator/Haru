@@ -1,3 +1,3 @@
-import { handleAlimtalkCron } from '../server/management.cjs';
+import management from '../server/management.cjs';
 
-export default { fetch: handleAlimtalkCron };
+export default { fetch: management.handleAlimtalkCron };
