@@ -41,6 +41,7 @@ function normalize(o){var d=defaultState();if(!o||typeof o!=='object'||Array.isA
 function loadLocal(){try{return normalize(JSON.parse(localStorage.getItem(LS_KEY)));}catch(e){return defaultState();}}
 var memberViewUid=location.pathname==='/admin'?new URLSearchParams(location.search).get('member'):'';
 var memberView=null,memberViewError='',memberViewTimeout=null;
+var alimtalkPhone={available:false,number:'',requiredFrom:'',loading:false};
 var S=memberViewUid?defaultState():loadLocal();
 var ui={tab:'today',date:today(),todayScope:'study',subjectId:null,studyManage:false,planDate:today(),planTransfer:null};
 var fb={ready:false,checked:false,user:null,doc:null,unsub:null,timer:null,syncing:null,loading:false,error:false,deleting:false,withdrawing:false};
@@ -380,7 +381,19 @@ function observeManagement(user){
   refreshNotices(true);
 }
 function kakaoProvider(){return (window.FIREBASE_CONFIG||{}).kakaoProviderId||'';}
-function profileCutoff(){return Date.parse((window.FIREBASE_CONFIG||{}).profileRequiredFrom||'');}
+function refreshAlimtalkPhone(user){
+  var status={available:false,number:'',requiredFrom:'',loading:!!(user&&managementEnabled()&&navigator.onLine)};
+  alimtalkPhone=status;
+  if(!status.loading)return;
+  var deadline=setTimeout(function(){if(alimtalkPhone===status){status.loading=false;render();}},5000);
+  plannerCall('plannerMember',{action:'alimtalkPhoneStatus'}).then(function(result){
+    if(fb.user===user&&alimtalkPhone===status)Object.assign(status,result);
+  }).catch(function(){}).then(function(){
+    clearTimeout(deadline);
+    if(fb.user===user&&alimtalkPhone===status){status.loading=false;render();}
+  });
+}
+function profileCutoff(){return Date.parse(alimtalkPhone.requiredFrom||'');}
 function phoneEnrollmentRequired(user){
   var cutoff=profileCutoff();
   return isFinite(cutoff)&&!(Date.parse(user.metadata.creationTime)<cutoff);
@@ -388,7 +401,7 @@ function phoneEnrollmentRequired(user){
 function needsProfile(){
   var user=fb.user,provider=kakaoProvider(),requirePhone=phoneEnrollmentRequired(user);
   var requireNickname=requirePhone||(provider&&socialProvider(user)===provider);
-  return (requireNickname&&!S.nickname)||(requirePhone&&!user.phoneNumber);
+  return (requireNickname&&!S.nickname)||(requirePhone&&!alimtalkPhone.number);
 }
 function socialProvider(user){
   var providers=user.providerData.map(function(p){return p.providerId;});
@@ -432,6 +445,7 @@ function onUser(user){
   clearTimeout(fb.timer);fb.timer=null;fb.doc=null;fb.syncing=null;fb.error=false;fb.loading=false;fb.deleting=false;
   push.enabled=false;
   if(memberViewUid){openMemberView(user);return;}
+  refreshAlimtalkPhone(user);
   if(user){
     var owner=localStorage.getItem(OWNER_KEY);
     var first=owner!==user.uid;
@@ -570,7 +584,9 @@ function finishWithdrawal(result){
     fb.deleting=true;clearAccountCopy(user.uid);
     return deleteAccountCollection(ref,'plannerPushDevices').then(function(){
       if(!managementEnabled())return;
-      return deleteAccountCollection(ref,'adminSchedule').then(function(){return deleteAccountCollection(ref,'noticeSnoozes');});
+      return deleteAccountCollection(ref,'adminSchedule').then(function(){return deleteAccountCollection(ref,'noticeSnoozes');}).then(function(){
+        if(alimtalkPhone.number)return plannerCall('plannerMember',{action:'releaseAlimtalkPhone'});
+      });
     });
   }).then(function(){
     return user.delete();
@@ -1149,7 +1165,7 @@ function accountCard(user){
     '<span class="account-provider">'+esc(name)+(provider?' 계정':'')+'</span>'+
     (user.email?'<strong class="account-email">'+esc(user.email)+'</strong>':'')+'</div></div>'+
     '<div class="account-profile"><button class="hrow" data-a="editNickname"><span>닉네임</span><span class="r">'+(S.nickname?esc(S.nickname):'등록')+'</span>'+icon('right')+'</button>'+
-    phoneRow(user.phoneNumber)+'</div></section>';
+    phoneRow()+'</div></section>';
 }
 function settingsPanel(title,mark,content,action){
   return '<section class="panel settings-panel" data-mark="'+mark+'"><h2><span class="section-mark">'+icon(mark)+'</span><span>'+title+'</span>'+(action||'')+'</h2>'+content+'</section>';
@@ -1159,15 +1175,17 @@ function viewSettings(){
   return '<div class="settings-page"><div class="head"><h1 class="tab-title">설정</h1></div>'+
     (memberView?'':accountCard(fb.user)+(management.operator?'<a class="member-notice settings-admin" href="/admin"><span class="section-mark">'+icon('layers')+'</span><strong>관리자 패널</strong>'+icon('right')+'</a>':''))+'<div class="settings-grid">'+
     settingsPanel('달력','today','<label class="hrow week-start"><span>한 주의 시작</span><select data-c="weekStart"><option value="0">일요일</option><option value="1"'+(firstWeekday()?' selected':'')+'>월요일</option></select></label>')+
-    (memberView?'':settingsPanel('알림','bell',pushKey()?pushSettings():'<div class="setting-note">카카오톡 알림톡을 준비 중이에요.</div>'))+
+    (memberView?'':settingsPanel('알림','bell',alimtalkPhone.available?'<div class="setting-note">'+
+      (alimtalkPhone.number?'설정한 시간에 카카오톡 알림톡을 보내요.':'카카오톡 알림을 받으려면 계정에서 휴대폰 번호를 인증해 주세요.')+
+      '</div>':pushKey()?pushSettings():'<div class="setting-note">카카오톡 알림톡을 준비 중이에요.</div>'))+
     settingsPanel('D-day','flag',dds||'<div class="setting-note">시험일을 등록하면 오늘 화면에 표시돼요.</div>','<button data-a="addDday" aria-label="D-day 추가">'+icon('plus')+'추가</button>')+
     '</div>'+(memberView?'':'<div class="settings-actions" role="group" aria-label="계정 관리">'+
     '<button data-a="logout">'+icon('logout')+'로그아웃</button>'+
     '<button class="withdraw-link" data-a="askWithdrawal">'+icon('trash')+'회원 탈퇴</button></div>')+'</div>';
 }
-function phoneRow(phone){
-  var number=phone&&phone.replace(/^\+8210(\d{4})(\d{4})$/,'010-$1-$2');
-  if(!isFinite(profileCutoff()))return '<div class="hrow"><span>휴대폰</span><span class="r">'+(number?esc(number)+' · 인증 완료':'인증 준비 중')+'</span></div>';
+function phoneRow(){
+  var number=alimtalkPhone.number;
+  if(!alimtalkPhone.available)return '<div class="hrow"><span>휴대폰</span><span class="r">'+(number?esc(number)+' · 인증 완료':'인증 준비 중')+'</span></div>';
   return '<button class="hrow" data-a="editPhone"><span>휴대폰</span><span class="r">'+(number?esc(number)+' · 인증 완료':'번호 인증')+'</span>'+icon('right')+'</button>';
 }
 function viewLogin(){
@@ -1191,7 +1209,7 @@ function viewLogin(){
 function viewProfileGate(){
   var phone=phoneEnrollmentRequired(fb.user);
   var next=phone&&S.nickname?'editPhone':'editNickname';
-  return '<div class="login"><h1>가입 정보 등록</h1><p>'+(phone?'닉네임과 휴대폰 인증을 마치면 하루를 시작할 수 있어요.':'닉네임을 등록하면 하루를 시작할 수 있어요.')+'</p>'+
+  return '<div class="login"><h1>가입 정보 등록</h1><p>'+(phone?'닉네임과 카카오톡 휴대폰 인증을 마치면 하루를 시작할 수 있어요.':'닉네임을 등록하면 하루를 시작할 수 있어요.')+'</p>'+
     '<button class="btn primary block" data-a="'+next+'">'+(next==='editPhone'?'휴대폰 인증':'닉네임 등록')+'</button>'+
     '<div class="settings-actions"><button data-a="logout">로그아웃</button><button class="withdraw-link" data-a="askWithdrawal">회원 탈퇴</button></div></div>';
 }
@@ -1213,7 +1231,7 @@ function render(){
   showMemberViewStatus();
   if(fb.checked&&!fb.loading&&fb.user&&!fb.deleting&&!fb.withdrawing&&!profilePending&&ui.tab==='today')body.dataset.todayScope=ui.todayScope;
   else delete body.dataset.todayScope;
-  if(!fb.checked){showLaunch(app,tb);return;}
+  if(!fb.checked||alimtalkPhone.loading){showLaunch(app,tb);return;}
   app.classList.remove('entry-screen');
   if(fb.user&&(fb.withdrawing||fb.deleting)){
     app.innerHTML=fb.withdrawing?'<div class="splash" role="status">회원 탈퇴를 처리하고 있어요.</div>':
@@ -1571,67 +1589,50 @@ function nicknameForm(){
     });
 }
 function clearPhoneCheck(){
-  var check=phoneCheck;
-  if(!check)return;
+  if(!phoneCheck)return;
+  clearTimeout(phoneCheck.resend);
   phoneCheck=null;
-  clearTimeout(check.resend);
-  if(check.verifier)check.verifier.clear();
 }
 function phoneForm(value){
-  if(!fb.user||!isFinite(profileCutoff()))return;
+  if(!fb.user||!alimtalkPhone.available||memberView)return;
   var body='<label class="fld"><span>휴대폰 번호</span><input type="tel" name="phone" autocomplete="tel" maxlength="18" value="'+esc(value)+'" placeholder="010-1234-5678"></label>'+
-    '<p class="note">문자 인증을 위해 휴대폰 번호가 Firebase에 전송돼요.</p><div id="phoneCaptcha"></div>'+
-    '<button type="button" class="btn block" data-a="sendPhoneCode">인증번호 받기</button>'+
+    '<p class="note">입력한 번호의 카카오톡으로 인증번호를 보내요. 인증한 번호로 계획 알림을 받을 수 있어요.</p>'+
+    '<button type="button" class="btn block" data-a="sendPhoneCode">카카오톡으로 인증번호 받기</button>'+
     '<label class="fld" id="phoneCode" hidden><span>인증번호</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>'+
     '<p class="note" id="phoneStatus" role="status" hidden></p>'+
     '<button type="button" class="btn block" data-a="reauthPhone" hidden>다시 로그인</button>';
-  openSheet(fb.user.phoneNumber?'휴대폰 번호 변경':'휴대폰 인증',body,function(fd){
+  openSheet(alimtalkPhone.number?'휴대폰 번호 변경':'카카오톡 휴대폰 인증',body,function(fd){
     verifyPhoneCode(fd.get('code').trim());return false;
   });
   var form=$('#modal form');
   var submit=form.querySelector('[type="submit"]');
   submit.textContent='인증하고 저장';submit.hidden=true;
-  phoneCheck={user:fb.user,form:form,submit:submit,send:form.querySelector('[data-a="sendPhoneCode"]'),busy:false};
+  phoneCheck={form:form,submit:submit,send:form.querySelector('[data-a="sendPhoneCode"]'),busy:false};
 }
-function phoneError(check,e){
-  var code=e&&e.code;
-  if(code==='auth/requires-recent-login'){
-    check.form.querySelector('[data-a="reauthPhone"]').hidden=false;
-    return formError('번호를 변경하려면 먼저 현재 계정으로 다시 로그인해 주세요.');
-  }
-  if(code==='auth/credential-already-in-use'||code==='auth/account-exists-with-different-credential'||code==='auth/phone-number-already-exists'||code==='auth/phone-number-exists')return formError('이미 다른 하루 계정에서 인증한 번호예요.');
-  if(code==='auth/invalid-verification-code')return formError('인증번호가 맞지 않아요. 다시 확인해 주세요.');
-  if(code==='auth/code-expired'||code==='auth/session-expired'||code==='auth/invalid-verification-id')return formError('인증 시간이 지났어요. 인증번호를 다시 받아 주세요.');
-  if(code==='auth/too-many-requests'||code==='auth/quota-exceeded')return formError('인증 요청이 많아요. 잠시 후 다시 시도해 주세요.');
-  if(code==='auth/billing-not-enabled'||code==='auth/operation-not-allowed')return formError('문자 인증을 준비 중이에요.');
-  return formError('문자 인증에 실패했어요. 연결을 확인하고 다시 시도해 주세요.');
+function phoneError(check,error){
+  if(error&&error.code==='functions/unauthenticated')check.form.querySelector('[data-a="reauthPhone"]').hidden=false;
+  return formError(error&&/^functions\/(invalid-argument|failed-precondition|unauthenticated|resource-exhausted|unavailable)$/.test(error.code)?
+    error.message:'연결을 확인한 뒤 다시 시도해 주세요.');
 }
 function sendPhoneCode(){
   var check=phoneCheck;
   if(!check||check.busy||check.send.disabled)return;
-  var input=check.form.elements.phone,number=input.value.trim().replace(/[\s-]/g,'');
-  if(/^010\d{8}$/.test(number))number='+82'+number.slice(1);
-  if(!/^\+8210\d{8}$/.test(number))return formError('휴대폰 번호를 010으로 시작하는 11자리로 입력해 주세요.');
-  if(number===check.user.phoneNumber)return formError('현재 인증된 번호와 같아요.');
+  var input=check.form.elements.phone,number=input.value.trim().replace(/[\s-]/g,'').replace(/^\+8210/,'010');
+  if(!/^010\d{8}$/.test(number))return formError('휴대폰 번호를 010으로 시작하는 11자리로 입력해 주세요.');
   $('#formError').hidden=true;
   check.busy=true;check.send.disabled=true;check.submit.disabled=true;input.readOnly=true;
   var status=$('#phoneStatus');status.hidden=false;status.textContent='인증번호를 보내는 중…';
-  Promise.resolve().then(function(){
+  plannerCall('plannerMember',{action:'sendAlimtalkCode',phone:number}).then(function(result){
     if(phoneCheck!==check)return;
-    if(!check.verifier)check.verifier=new firebase.auth.RecaptchaVerifier('phoneCaptcha',{size:'invisible'});
-    return new firebase.auth.PhoneAuthProvider(fb.auth).verifyPhoneNumber(number,check.verifier);
-  }).then(function(id){
-    if(phoneCheck!==check)return;
-    check.id=id;check.submit.disabled=false;check.submit.hidden=false;check.busy=false;
-    check.send.textContent='30초 뒤 다시 받기';
-    check.resend=setTimeout(function(){check.send.textContent='인증번호 다시 받기';check.send.disabled=false;},30000);
-    status.textContent='문자로 받은 인증번호 6자리를 입력해 주세요.';
+    check.id=result.requestId;check.submit.disabled=false;check.submit.hidden=false;check.busy=false;
+    check.send.textContent='잠시 후 다시 받기';
+    check.resend=setTimeout(function(){check.send.textContent='인증번호 다시 받기';check.send.disabled=false;},result.retryAfter*1000);
+    status.textContent='카카오톡으로 받은 인증번호 6자리를 5분 안에 입력해 주세요.';
     $('#phoneCode').hidden=false;check.form.elements.code.value='';check.form.elements.code.focus();
-  }).catch(function(e){
+  }).catch(function(error){
     if(phoneCheck!==check)return;
-    if(check.verifier){check.verifier.clear();check.verifier=null;}
     check.busy=false;check.send.disabled=false;check.submit.disabled=false;input.readOnly=!!check.id;
-    status.hidden=true;phoneError(check,e);
+    status.hidden=true;phoneError(check,error);
   });
 }
 function verifyPhoneCode(code){
@@ -1639,13 +1640,13 @@ function verifyPhoneCode(code){
   if(!check||check.busy||!check.id)return;
   if(!/^\d{6}$/.test(code))return formError('인증번호 6자리를 입력해 주세요.');
   check.busy=true;check.submit.disabled=true;
-  var credential=firebase.auth.PhoneAuthProvider.credential(check.id,code);
-  check.user.updatePhoneNumber(credential).then(function(){
+  plannerCall('plannerMember',{action:'verifyAlimtalkCode',requestId:check.id,code:code}).then(function(result){
     if(phoneCheck!==check)return;
+    Object.assign(alimtalkPhone,result);
     closeSheet();render();toast('휴대폰 번호를 인증했어요.');
-  }).catch(function(e){
+  }).catch(function(error){
     if(phoneCheck!==check)return;
-    check.busy=false;check.submit.disabled=false;phoneError(check,e);
+    check.busy=false;check.submit.disabled=false;phoneError(check,error);
   });
 }
 function reauthPhone(){
@@ -1654,7 +1655,7 @@ function reauthPhone(){
   check.busy=true;
   authenticate(provider,true).then(function(){
     if(phoneCheck===check)phoneForm(check.form.elements.phone.value);
-  }).catch(function(e){check.busy=false;authError(e);});
+  }).catch(function(error){if(phoneCheck===check)check.busy=false;authError(error);});
 }
 
 function studyCategorySelect(sel){
@@ -1814,8 +1815,19 @@ function pickerField(label,type,name,value){
   return '<label class="fld"><span>'+label+'</span><span class="picker"><input type="'+type+'" name="'+name+'" value="'+esc(value)+'"></span></label>';
 }
 function reminderHint(){
-  if(!pushKey())return '<div class="note">카카오톡 알림톡은 준비 중이에요. 알림 시간은 미리 저장할 수 있어요.</div>';
+  if(alimtalkPhone.available)return '<div class="note">'+
+    (alimtalkPhone.number?'한국 시간으로 알림톡을 보내요.':'카카오톡 알림을 받으려면 설정에서 휴대폰을 인증해 주세요.')+'</div>';
+  if(!pushKey())return '<div class="note">카카오톡 알림톡을 준비 중이에요. 알림 시간은 미리 저장할 수 있어요.</div>';
   return push.enabled?'':'<div class="note">알림을 받으려면 설정에서 이 기기의 푸시 알림을 켜세요.</div>';
+}
+function reminderFields(item,ranged,assignment){
+  return pickerField(ranged?'시작일 알림 시간 (선택)':'알림 시간 (선택)','time','remindAt',item.remindAt)+
+    '<button type="button" class="link clear-reminder" data-a="clearReminder"'+(item.remindAt?'':' hidden')+'>알림 끄기</button>'+
+    (assignment||memberView?'<div class="note">설정한 일정과 시간에 인증된 회원 번호로 알림톡을 보내요.</div>':reminderHint());
+}
+function reminderOption(item,ranged,assignment,iconOnly){
+  return {id:'remindAt',label:'알림 설정',mark:'bell',text:iconOnly?'':item.remindAt||'알림 설정',active:!!item.remindAt,
+    body:reminderFields(item,ranged,assignment)};
 }
 function scheduleDateChip(item,compact){
   var end=planEnd(item),label=end===item.date?dateLabel(item.date):planDates(item),text=label;
@@ -1915,6 +1927,9 @@ function updateComposerTool(form,field,value,fallback,mark){
 }
 function syncComposerTool(input){
   var name=input.name,form=input.form;
+  if(name==='remindAt'&&form){
+    var clear=form.querySelector('[data-a="clearReminder"]');if(clear)clear.hidden=!input.value;
+  }
   if(!form||!form.classList.contains('schedule-composer'))return;
   if((name==='date'||name==='endDate')&&form.elements.endDate){
     var date=form.elements.date.value,endDate=form.elements.endDate.value;
@@ -1924,7 +1939,7 @@ function syncComposerTool(input){
     var label=validPlanDate(input.value)?(start?'시작일 ':'')+(fullDate?dateLabel(input.value):shortDate(input.value)):'';
     updateComposerTool(form,name,label,start?'시작일':'날짜');
   }
-  if(name==='remindAt')updateComposerTool(form,name,input.value,'알림');
+  if(name==='remindAt')updateComposerTool(form,name,input.value,'알림 설정');
   if(name==='blockColor')updateComposerTool(form,name,blockColorName(input.value),'색상');
   if(/^(repeat|interval|days)$/.test(name)){
     var fd=new FormData(form),gap=Number(fd.get('interval')),repeat=fd.get('repeat');
@@ -1934,7 +1949,7 @@ function syncComposerTool(input){
 }
 function todoComposer(item,ranged,assignment){
   var options=[
-    {id:'remindAt',label:'알림 시간',mark:'bell',body:pickerField(ranged?'시작일 알림 시간 (선택)':'알림 시간 (선택)','time','remindAt','')+(assignment?'':reminderHint())},
+    reminderOption(item,ranged,assignment,true),
     {id:'blockColor',label:'블록 색상',mark:'palette',body:blockColorField('')+
       (assignment?'<div class="fld"><span>생활 계획 아이콘</span>'+itemIconChoices('todoIcon','생활 계획 아이콘','','task')+'</div>':'')}
   ];
@@ -1977,8 +1992,7 @@ function itemEditor(item,isR,ranged,assignment){
   var dateOption={id:field,label:label,mark:'today',date:true,text:validPlanDate(date)?(isR?'시작일 ':'')+dateLabel(date):label,
     body:pickerField(label,'date',field,date)};
   if(assignment&&!isR)dateOption=assignmentDateOption(item);
-  var reminder={id:'remindAt',label:'알림 시간',mark:'bell',text:item.remindAt||'알림',active:!!item.remindAt,
-    body:pickerField(ranged?'시작일 알림 시간 (선택)':'알림 시간 (선택)','time','remindAt',item.remindAt)+(assignment?'':reminderHint())};
+  var reminder=reminderOption(item,ranged,assignment);
   var iconField=isR?'routineIcon':'todoIcon',iconLabel=isR?'루틴 아이콘':'생활 계획 아이콘',defaultIcon=isR?'repeat':'task';
   var selectedIcon=itemIconId(item[iconField]);
   var iconOption={id:iconField,label:iconLabel,mark:selectedIcon||defaultIcon,text:ITEM_ICONS[selectedIcon]||'아이콘',
@@ -2006,7 +2020,7 @@ function itemForm(type,item,presentation){
   var body=item?itemEditor(it,isR,ranged,assignment):addingWithComposer?todoComposer(it,ranged,assignment):
     '<label class="fld"><span>제목</span><input name="title" maxlength="60" value="" placeholder="예: 스트레칭"></label>'+
     routineIconField(it.routineIcon)+routineRepeatFields(it,false)+pickerField('시작일','date','startDate',it.startDate)+
-    pickerField('알림 시간 (선택)','time','remindAt',it.remindAt)+reminderHint();
+    '<details class="routine-reminder"><summary>알림 설정</summary>'+reminderFields(it,false,assignment)+'</details>';
   if(assignment)body+=assignmentFields(assignment);
   openSheet((isR?'루틴·습관':assignment?'생활 계획':'계획')+(item?' 수정':' 추가'),body,function(fd){
     var title=fd.get('title').trim(),repeat=fd.get('repeat'),selected=fd.getAll('days').map(Number);
@@ -2236,14 +2250,17 @@ function planForm(plan,options){
   var unitPicker=planPicker('unit','단위',unitId,(unitInfo(unitId,custom)||{}).name||unitId,[{options:units}]);
   var input='<input name="content" maxlength="100" autocomplete="off" enterkeyhint="done" aria-label="진도 내용" value="'+esc(plan?planLabel(plan):'')+'" placeholder="'+esc(progressExample(unitId))+'">';
   var dateOption=assignment&&assignmentDateOption(p);
-  var body=composerEditor(dateOption?composerTool(dateOption):scheduleDateChip(p,!!plan),input,'저장')+
-    '<div class="plan-composer-fields">'+subjectPicker.button+unitPicker.button+(plan?composerDelete():'')+'</div>'+unitNameField();
+  var reminder=reminderOption(p,planEnd(p)!==p.date,assignment);
+  var head='<div class="plan-composer-context">'+(dateOption?composerTool(dateOption):scheduleDateChip(p,!!plan))+composerTool(reminder)+'</div>';
+  var body=composerEditor(head,input,'저장')+
+    '<div class="plan-composer-fields">'+subjectPicker.button+unitPicker.button+(plan?composerDelete():'')+'</div>'+unitNameField()+
+    composerPanels(dateOption?[dateOption,reminder]:[reminder]);
   if(assignment){
     if(plan&&!byId(available,plan.subjectId)){
       body+='<label class="fld" data-existing-subject-name'+(plan.subjectId&&plan.subjectName?' hidden data-fixed="true"':'')+'><span>기존 과목 이름</span>'+
         '<input name="subjectName" maxlength="60" value="'+esc(plan.subjectName)+'"></label>';
     }
-    body+=composerPanels([dateOption])+assignmentFields(assignment);
+    body+=assignmentFields(assignment);
   }
   openSheet('진도 계획'+(plan?' 수정':' 추가'),body,function(fd){
     var current=plan&&!assignment&&scheduleById('plan',plan.id);
@@ -2259,6 +2276,7 @@ function planForm(plan,options){
     if(plan&&planLabel(o)!==text){delete o.from;delete o.to;delete o.n;}
     if(o.unit!==unit){delete o.from;delete o.to;delete o.n;}
     o.subjectId=selected;o.unit=unit;o.text=text;
+    if(fd.get('remindAt'))o.remindAt=fd.get('remindAt');else delete o.remindAt;
     if(assignment){
       var dates=assignmentDates(fd);
       if(!dates)return false;
@@ -2848,6 +2866,13 @@ var A={
   editPhone:function(){phoneForm();},
   sendPhoneCode:sendPhoneCode,
   reauthPhone:reauthPhone,
+  clearReminder:function(d,pointer,trigger){
+    var input=trigger.form.elements.remindAt;
+    input.value='';
+    syncComposerTool(input);
+    var tool=trigger.form.querySelector('.composer-tool[data-field="remindAt"]');
+    (tool||input).focus({preventScroll:true});
+  },
   enablePush:enablePush,
   disablePush:function(){
     if(push.busy)return;

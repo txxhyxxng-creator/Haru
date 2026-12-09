@@ -40,11 +40,64 @@ Firebase Authentication에서 승인한 계정의 UID에 `haruAdmin: true` 커�
 3. Firebase Authentication 설정에서 로그인 제공자마다 별도 계정을 만들 수 있게 한다. Identity Platform 설정의 `signIn.allowDuplicateEmails`가 `true`인지 확인한다. Google과 카카오의 이메일 주소가 같아도 기록은 각각의 계정에 저장된다. [Identity Platform 계정 설정](https://docs.cloud.google.com/identity-platform/docs/reference/rest/v2/Config)
 4. 카카오 제공자가 준비되면 `firebase-config.js`에서 `kakaoProviderId`를 `oidc.kakao`로 설정한다. 처음 카카오로 로그인하면 닉네임을 등록한다. 서비스 워커 캐시 버전을 올려 Vercel에 배포한 뒤 아이폰 홈 화면 앱에서 두 로그인 방법과 계정별 기록을 확인한다.
 
-휴대폰 인증은 추후 SOLAPI로 연동한다. 카카오 로그인 배포에서는 `profileRequiredFrom`을 비워 둔다.
+휴대폰 인증은 아래 SOLAPI 설정을 적용하면 설정 탭에서 이용할 수 있다.
 
-## 생활 항목 알림
+## 카카오톡 알림톡
 
-할 일과 루틴의 알림 시간은 계정에 저장된다. 카카오톡 알림톡 발송은 사업자등록 이후 연결한다.
+학습 계획, 생활 계획과 루틴에서 알림 시간을 선택하면 인증한 번호로 알림톡을 보낸다. 관리자가 시간을 정해 새 항목을 등록하면 등록 안내도 보낸다. 기간 계획은 시작일에 알리고, 루틴은 각 반복일에 알린다.
+
+### SOLAPI 심사용 문구
+
+아래 변수 이름을 포함한 템플릿 세 건을 카카오 비즈니스 채널에서 심사받는다. [SOLAPI 알림톡 템플릿 안내](https://solapi.com/kakao-ata-guide)
+
+**하루 휴대폰 인증**
+
+```text
+[하루] 휴대폰 인증 🔐
+인증번호는 [#{인증번호}]예요.
+하루에서 5분 안에 입력해 주세요.
+본인이 요청한 경우에만 사용해 주세요.
+```
+
+**하루 관리자 계획 등록**
+
+```text
+[하루] 새 계획이 등록됐어요 📘
+관리자가 #{계획종류}을 등록했어요.
+• 계획  #{계획명}
+• 일정  #{일정}
+하루 캘린더에서 확인해 주세요.
+```
+
+**하루 계획 알림**
+
+```text
+[하루] 계획 알림 ⏰
+#{계획명}을 시작할 시간이에요.
+• 날짜  #{일정}
+• 시간  #{시간}
+하루에서 일정을 확인해 주세요.
+```
+
+### 운영 연결
+
+1. 템플릿 승인 후 SOLAPI 채널 ID와 템플릿 ID를 확인한다. API Key와 API Secret은 서버 비밀 설정에 입력한다. [SOLAPI API Key 인증](https://solapi.com/developers/api/authentication-api-key)
+2. Firebase Secret Manager와 Vercel Production에 같은 이름의 `PLANNER_SOLAPI`를 등록한다. Vercel은 인증번호를 발송하고, Firebase는 등록 안내와 예약 알림을 발송한다. 예제 값은 실제 값으로 바꾼다. `requiredFrom`은 신규 가입 시 번호 인증을 요구하기 시작할 시각이다. [Firebase 비밀 설정](https://firebase.google.com/docs/functions/config-env)
+
+   ```json
+   {
+     "apiKey": "SOLAPI_API_KEY",
+     "apiSecret": "SOLAPI_API_SECRET",
+     "pfId": "SOLAPI_CHANNEL_ID",
+     "verificationTemplateId": "APPROVED_VERIFICATION_ID",
+     "assignmentTemplateId": "APPROVED_ASSIGNMENT_ID",
+     "reminderTemplateId": "APPROVED_REMINDER_ID",
+     "requiredFrom": "ACTIVATION_TIMESTAMP_ISO_8601"
+   }
+   ```
+
+3. Firebase CLI에서 `firebase functions:secrets:set PLANNER_SOLAPI --project haru-99ebe`로 비밀을 등록한 뒤 `firebase deploy --only functions:indexAlimtalkUser,functions:indexAlimtalkSchedule,functions:indexAlimtalkPhone,functions:sendNewAlimtalkAssignment,functions:sendAlimtalkReminders --project haru-99ebe`를 실행한다. Vercel Production에 환경 변수를 반영한 배포를 시작한다. [Firebase 예약 함수](https://firebase.google.com/docs/functions/schedule-functions)
+4. Firestore에서 `plannerAlimtalkPhoneAttempts`, `plannerAlimtalkQueue`, `plannerAlimtalkDeliveries`의 `purgeAt`을 TTL 필드로 설정한다. 이후 본인 테스트 번호로 인증, 관리자 등록 안내, 시간 알림을 확인한다.
 
 ### 기존 Web Push 구현
 

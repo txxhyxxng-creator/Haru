@@ -3,6 +3,9 @@
 const { createHash, randomUUID } = require('node:crypto');
 const { dayNumber } = require('./schedule');
 const { project: studyCatalog, isCatalogKind } = require('./study');
+const { phones, phoneAction } = require('./alimtalk-phone');
+const { addAssignment } = require('./alimtalk-jobs');
+const { settings: solapiSettings } = require('./solapi');
 
 const collections = { schedule: 'adminSchedule', notices: 'plannerNotices', audit: 'plannerAdminAudit', memberViews: 'plannerMemberViews' };
 const noticePhotos = 'photos';
@@ -103,7 +106,7 @@ async function listMembers(search, cursor, authClient, db) {
   return { members, next: page || '' };
 }
 function safeEntry(kind, entry) {
-  const fields = kind === 'plan' ? ['date', 'endDate', 'subjectId', 'subjectName', 'unit', 'text', 'from', 'to', 'n', 'done'] :
+  const fields = kind === 'plan' ? ['date', 'endDate', 'subjectId', 'subjectName', 'unit', 'text', 'from', 'to', 'n', 'done', 'remindAt'] :
     ['date', 'endDate', 'startDate', 'title', 'type', 'days', 'repeat', 'interval', 'remindAt', 'routineIcon', 'todoIcon', 'color'];
   const copy = { id: entry.id };
   fields.forEach(key => { if (entry[key] !== undefined) copy[key] = entry[key]; });
@@ -188,6 +191,7 @@ function resolveUnit(tx, account, catalog, input, existing) {
 function scheduleEntry(kind, input, existing, id, catalog) {
   const data = input || {};
   const entry = { id };
+  if (typeof data.remindAt === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(data.remindAt)) entry.remindAt = data.remindAt;
   if (kind === 'routine') {
     entry.startDate = date(data.startDate);
     entry.days = [...new Set(array(data.days).filter(day => Number.isInteger(day) && day >= 0 && day <= 6))].sort();
@@ -218,7 +222,6 @@ function scheduleEntry(kind, input, existing, id, catalog) {
   } else {
     entry.type = kind;
     entry.title = string(data.title, 60, '일정 제목을 입력해 주세요.');
-    if (typeof data.remindAt === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(data.remindAt)) entry.remindAt = data.remindAt;
     const field = kind === 'todo' ? 'todoIcon' : 'routineIcon';
     if (icons.includes(data[field])) entry[field] = data[field];
     if (kind === 'todo' && (colors.includes(data.color) || /^#[a-f0-9]{6}$/i.test(data.color))) entry.color = data.color;
@@ -331,6 +334,8 @@ async function changeSchedule(db, uid, actor, data, operator, now, viewRef) {
     }
     const source = previous?.source || (existing ? 'member' : 'admin');
     const memberCanEdit = source === 'member' || (operator && !viewRef ? data.memberCanEdit === true : previous.memberCanEdit);
+    const notify = operation === 'create' && operator && /^([01]\d|2[0-3]):[0-5]\d$/.test(data.entry?.remindAt || '') &&
+      (await tx.get(db.collection(phones).doc(uid))).exists;
     let catalog, customUnit;
     let input = data.entry || {};
     if (kind === 'plan' && operation !== 'remove') {
@@ -344,6 +349,7 @@ async function changeSchedule(db, uid, actor, data, operator, now, viewRef) {
       removed: operation === 'remove', updatedAt: Date.now() };
     if (operation === 'create') record.creationId = identifier(data.creationId);
     tx.set(ref, record);
+    if (notify) addAssignment(tx, db, uid, kind, id);
     if (operator) audit(tx, db, actor, { target: uid, kind, entryId: id, operation, memberView: !!viewRef }, now);
     return customUnit ? { ...record, customUnit } : record;
   });
@@ -398,7 +404,7 @@ async function saveMemberView(db, ref, actor, changes, now) {
     const account = db.collection('users').doc(view.target);
     const doc = (await tx.get(account)).data();
     assertAccount(doc);
-    const state = stateOf(doc), versions = {}, saved = [];
+    const state = stateOf(doc), versions = {}, saved = [], added = [];
     for (const field of fields) {
       const value = changes[field].value;
       const currentVersion = memberFieldVersion(state[field]);
@@ -407,6 +413,13 @@ async function saveMemberView(db, ref, actor, changes, now) {
       if (changes[field].version !== currentVersion) {
         throw new HttpsError('aborted', '다른 곳에서 같은 항목을 변경했어요. 회원 화면을 다시 열어 주세요.');
       }
+      if (field === 'plans' || field === 'items') {
+        const known = new Set(array(state[field]).map(entry => entry?.id));
+        for (const entry of value) {
+          const kind = field === 'plans' ? 'plan' : entry.type;
+          if (!known.has(entry.id) && kinds.includes(kind) && /^([01]\d|2[0-3]):[0-5]\d$/.test(entry.remindAt || '')) added.push({ kind, id: entry.id });
+        }
+      }
       state[field] = value;
       saved.push(field);
     }
@@ -414,7 +427,9 @@ async function saveMemberView(db, ref, actor, changes, now) {
     const updatedAt = Math.max(Date.now(), (Number(doc?.updatedAt) || 0) + 1);
     const json = JSON.stringify({ ...state, v: state.v || 1, updatedAt });
     if (Buffer.byteLength(json) > 1000000) invalid('저장 공간을 초과했어요.');
+    const notify = added.length && (await tx.get(db.collection(phones).doc(view.target))).exists;
     tx.set(account, { json, updatedAt }, { merge: true });
+    if (notify) for (const entry of added) addAssignment(tx, db, view.target, entry.kind, entry.id);
     audit(tx, db, actor, { target: view.target, kind: 'memberView', entryId: ref.id, operation: 'save', fields: saved }, now);
     return { versions };
   });
@@ -587,10 +602,13 @@ async function plannerAdmin(request, { db, authClient, now }) {
   }
 }
 
-async function plannerMember(request, { db }) {
+async function plannerMember(request, { db, solapi = solapiSettings(), deliverAlimtalk }) {
   if (!request.auth) throw new HttpsError('unauthenticated', '먼저 로그인해 주세요.');
   const uid = request.auth.uid;
   const data = request.data || {};
+  if (['alimtalkPhoneStatus', 'sendAlimtalkCode', 'verifyAlimtalkCode', 'releaseAlimtalkPhone'].includes(data.action)) {
+    return phoneAction(db, uid, data, solapi, (code, message) => new HttpsError(code, message), deliverAlimtalk, request.auth.token?.auth_time);
+  }
   if (data.action === 'notices') return memberNotices(db, uid);
   if (data.action === 'noticePhotos') return readNoticePhotos(db, data.id, uid, false);
   if (data.action === 'snoozeNotice') return snoozeNotice(db, data.id, uid);

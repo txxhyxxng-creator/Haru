@@ -472,7 +472,8 @@
         '<div class="admin-repeat-days" data-repeat="weekly">' + helpers.weekdays.map(function (name, index) {
           return '<label><input type="checkbox" name="days" value="' + index + '" checked><span>' + name + '</span></label>';
         }).join('') + '</div><div data-repeat="interval" hidden>' + input('interval', '며칠에 한 번', 2, 'number') + '</div>' +
-        '<div class="admin-date-fields">' + input('remindAt', '알림 시간 (선택)', '', 'time') + select('routineIcon', '아이콘', iconChoices('')) + '</div>' +
+        select('routineIcon', '아이콘', iconChoices('')) +
+        '<details class="routine-reminder"><summary>알림 설정</summary>' + input('remindAt', '알림 시간 (선택)', '', 'time') + '</details>' +
         '<label class="admin-check"><input type="checkbox" name="memberCanEdit"><span>회원 수정·삭제 허용</span></label>' +
         '<div class="admin-dialog-actions"><button type="submit" class="btn primary">일정 추가</button></div></form>';
       openDialog('루틴 추가', form, element);

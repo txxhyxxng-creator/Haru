@@ -8,7 +8,6 @@ window.FIREBASE_CONFIG = {
   appId: "1:212667844635:web:01024fc2e1ab18cb2510be",
   pushPublicKey: "",
   kakaoProviderId: "oidc.kakao",
-  profileRequiredFrom: "",
   adminPanel: window.location.hostname === "haruplanner.vercel.app",
   adminApi: "/api/management"
 };

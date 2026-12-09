@@ -5,11 +5,15 @@ const { getAuth } = require('firebase-admin/auth');
 const { FieldValue, getFirestore } = require('firebase-admin/firestore');
 const { defineJsonSecret } = require('firebase-functions/params');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
+const { onDocumentCreated, onDocumentWritten } = require('firebase-functions/v2/firestore');
 const { HttpsError, onCall } = require('firebase-functions/v2/https');
 const { warn } = require('firebase-functions/logger');
 const webPush = require('web-push');
 const { dueReminders, validSubscription } = require('./reminders');
 const admin = require('./admin');
+const { phones, phoneAction } = require('./alimtalk-phone');
+const { queue, syncReminders, dispatchDue, dispatchJob } = require('./alimtalk-jobs');
+const { settings: solapiSettings } = require('./solapi');
 
 initializeApp();
 const db = getFirestore();
@@ -27,6 +31,7 @@ function callable(handler) {
 exports.plannerAdmin = callable(admin.plannerAdmin);
 exports.plannerMember = callable(admin.plannerMember);
 const vapid = defineJsonSecret('PLANNER_VAPID');
+const solapi = defineJsonSecret('PLANNER_SOLAPI');
 const day = 86400000;
 
 async function claim(ref, tag, endpoint) {
@@ -84,3 +89,23 @@ exports.sendPlannerReminders = onSchedule({
     }
   }
 });
+
+exports.indexAlimtalkUser = onDocumentWritten('users/{uid}', async event => {
+  if (event.data?.after.get('deleting')) {
+    await phoneAction(db, event.params.uid, { action: 'releaseAlimtalkPhone' }, null, (_, message) => new Error(message));
+  }
+  await syncReminders(db, event.params.uid);
+});
+exports.indexAlimtalkSchedule = onDocumentWritten('users/{uid}/adminSchedule/{entry}', event =>
+  syncReminders(db, event.params.uid));
+exports.indexAlimtalkPhone = onDocumentWritten(phones + '/{uid}', event =>
+  syncReminders(db, event.params.uid));
+exports.sendNewAlimtalkAssignment = onDocumentCreated({ document: queue + '/{job}', secrets: [solapi] }, async event => {
+  if (event.data?.get('type') === 'assignment') {
+    const config = solapiSettings(solapi.value());
+    if (config?.assignmentTemplateId) await dispatchJob(db, config, event.data, Date.now(), warn);
+  }
+});
+exports.sendAlimtalkReminders = onSchedule({
+  schedule: '* * * * *', timeZone: 'Asia/Seoul', maxInstances: 1, timeoutSeconds: 120, secrets: [solapi]
+}, () => dispatchDue(db, solapiSettings(solapi.value()), warn));

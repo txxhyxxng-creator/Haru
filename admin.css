@@ -122,8 +122,6 @@
 .admin-dialog .admin-section-head .x { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-inline-start: auto; border-radius: 12px; background: var(--surface); }
 .admin-dialog .fld textarea { display: block; width: 100%; min-height: 100px; resize: vertical; border: 1px solid #d5dcea; border-radius: 14px; padding: 8px 11px; background: var(--surface); font: inherit; }
 .admin-editor-member { min-width: 0; color: var(--accent-ink); font-size: .875rem; font-weight: 650; overflow-wrap: anywhere; }
-.admin-date-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.admin-date-fields .fld { min-width: 0; }
 .admin-dialog .fld :is(input, select) { display: block; max-inline-size: 100%; }
 .admin-dialog .fld input::-webkit-date-and-time-value { min-width: 0; text-align: left; }
 .admin-repeat-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
@@ -181,7 +179,7 @@
 .notice-popup-actions { display: grid; flex: none; grid-template-columns: 1.2fr 1fr; margin-top: 16px; }
 .notice-popup-actions .btn { min-width: 0; font-size: .875rem; }
 @media (max-width: 440px) {
-  .admin-date-fields, .admin-study-fields { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .admin-study-fields { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
 @media (max-width: 365px) {
   .admin-card { padding: 12px; }

@@ -459,6 +459,12 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .item-edit-tools .composer-tool[data-field="remindAt"] { flex: none; max-width: 29%; font-variant-numeric: tabular-nums; }
 .repeat-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .plan-composer-fields { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.plan-composer-context { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.plan-composer-context .composer-tool[data-field="remindAt"] { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 44px; min-height: 44px; padding: 0 7px; border-radius: 12px; color: var(--sub); background: var(--surface); font-size: .8125rem; }
+.plan-composer-context .composer-tool[data-field="remindAt"]:is(.has-value,[aria-expanded="true"]) { color: var(--accent-ink); background: var(--accent-soft); }
+.plan-composer-context .composer-tool svg { flex: none; width: 17px; height: 17px; }
+.composer-option .clear-reminder { min-height: 44px; margin-top: 4px; }
+.routine-reminder summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
 .plan-picker-trigger { display: flex; flex: 0 1 auto; align-items: center; gap: 6px; width: 96px; min-width: 44px; min-height: 48px; border: 1px solid var(--line); border-radius: 13px; padding: 5px 9px; color: var(--text); background: var(--surface); text-align: left; }
 .plan-picker-trigger[data-field="unit"] { flex: none; width: 122px; max-width: 46%; }
 .plan-picker-value { display: grid; flex: 1; min-width: 0; line-height: 1.2; }

@@ -9,7 +9,7 @@ const issuers = new Map([['https://oidc.vercel.com/bar-tail', 'vercel-team'], ['
 const contexts = new AsyncLocalStorage();
 const clients = new Map();
 const statusCodes = { 'invalid-argument': 400, unauthenticated: 401, 'permission-denied': 403, 'not-found': 404, aborted: 409,
-  'failed-precondition': 400, unavailable: 503 };
+  'failed-precondition': 400, 'resource-exhausted': 429, unavailable: 503 };
 
 function servicesFor(assertion) {
   let provider;
