@@ -3,7 +3,8 @@
 const { createHash } = require('node:crypto');
 const { isScheduled } = require('./schedule');
 const { project } = require('./study');
-const { phones } = require('./alimtalk-phone');
+const { phones, attempts } = require('./alimtalk-phone');
+const { changes } = require('./alimtalk-changes');
 const { sendAlimtalk } = require('./solapi');
 
 const queue = 'plannerAlimtalkQueue';
@@ -15,6 +16,7 @@ const scheduleKinds = ['plan', 'todo', 'routine'];
 const kinds = { plan: '학습 계획', todo: '생활 계획', routine: '루틴' };
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 const clock = /^([01]\d|2[0-3]):[0-5]\d$/;
+const reminderGrace = 4 * minute;
 
 function hash(values) {
   return createHash('sha256').update(JSON.stringify(values)).digest('hex');
@@ -33,7 +35,7 @@ function readState(data) {
 async function loadSchedule(db, uid, reader) {
   const user = db.collection('users').doc(uid);
   const [snapshot, phone] = await Promise.all([reader(user), reader(db.collection(phones).doc(uid))]);
-  if (snapshot.get('deleting') || !phone.get('number')) return null;
+  if (!snapshot.exists || snapshot.get('deleting') || !phone.get('number')) return null;
   const managed = await reader(user.collection('adminSchedule'));
   const state = readState(snapshot.data());
   const entries = new Map();
@@ -88,8 +90,9 @@ function nextReminder(state, record, from) {
   }
   return Infinity;
 }
-async function syncReminders(db, uid, from = Math.floor(Date.now() / minute) * minute) {
+async function syncReminders(db, uid, from, marker) {
   return db.runTransaction(async tx => {
+    if (marker && !(await tx.get(marker)).exists) return;
     const ref = indexRef(db, uid);
     const snapshot = await tx.get(ref);
     const data = await loadSchedule(db, uid, target => tx.get(target));
@@ -100,6 +103,7 @@ async function syncReminders(db, uid, from = Math.floor(Date.now() / minute) * m
     if (!Number.isFinite(runAt)) {
       if (snapshot.exists) tx.delete(ref);
     } else if (snapshot.get('runAt') !== runAt) tx.set(ref, { type: 'reminder', uid, runAt });
+    if (marker) tx.delete(marker);
   });
 }
 function dateLabel(date) {
@@ -154,7 +158,7 @@ async function dispatchJob(db, config, doc, now, log, send = sendAlimtalk) {
   const data = await loadSchedule(db, job.uid, ref => ref.get());
   if (data) {
     for (const record of data.entries.values()) {
-      const due = nextReminder(data.state, record, Math.max(job.runAt, current - 4 * minute, data.phone.verifiedAt));
+      const due = nextReminder(data.state, record, Math.max(job.runAt, current - reminderGrace, data.phone.verifiedAt));
       if (due > current) continue;
       const date = koreaDate(due);
       await deliverOnce(db, config, config.reminderTemplateId, {
@@ -164,13 +168,58 @@ async function dispatchJob(db, config, doc, now, log, send = sendAlimtalk) {
   }
   await syncReminders(db, job.uid, current + minute);
 }
-async function dispatchDue(db, config, log, time = Date.now()) {
-  if (!config?.assignmentTemplateId || !config?.reminderTemplateId) return;
-  const pending = await db.collection(queue).where('runAt', '<=', time).orderBy('runAt').limit(120).get();
-  for (let i = 0; i < pending.docs.length; i += 12) {
-    const results = await Promise.allSettled(pending.docs.slice(i, i + 12).map(doc => dispatchJob(db, config, doc, time, log)));
-    if (results.some(result => result.status === 'rejected')) log('Alimtalk queue processing failed');
+async function processBatch(docs, action) {
+  let succeeded = true;
+  for (let i = 0; i < docs.length; i += 12) {
+    const results = await Promise.allSettled(docs.slice(i, i + 12).map(action));
+    if (results.some(result => result.status === 'rejected')) succeeded = false;
   }
+  return succeeded;
+}
+
+function claimPoll(db, time) {
+  const ref = db.collection('plannerAlimtalkWorker').doc('poll');
+  const slot = Math.floor(time / minute);
+  return db.runTransaction(async tx => {
+    const previous = await tx.get(ref);
+    if (previous.get('slot') >= slot || previous.get('lockedUntil') > time) return null;
+    tx.set(ref, { slot, lockedUntil: time + 55_000 }, { merge: true });
+    return { ref, initialized: previous.get('initialized'), lastPhoneUid: previous.get('lastPhoneUid') };
+  });
+}
+
+async function indexExistingPhones(db, poll, from) {
+  if (poll.initialized) return true;
+  let query = db.collection(phones).orderBy('__name__').limit(120);
+  if (poll.lastPhoneUid) query = query.startAfter(poll.lastPhoneUid);
+  const results = await query.get();
+  const indexed = await processBatch(results.docs, doc => syncReminders(db, doc.id, from));
+  if (indexed) {
+    await poll.ref.update({ initialized: results.size < 120, lastPhoneUid: results.docs.at(-1)?.id || '' });
+  }
+  return indexed;
+}
+
+function pruneExpired(db, time) {
+  return Promise.all([attempts, queue, deliveries].map(collection => db.runTransaction(async tx => {
+    const expired = await tx.get(db.collection(collection).where('purgeAt', '<=', new Date(time)).limit(120));
+    for (const doc of expired.docs) tx.delete(doc.ref);
+  })));
+}
+
+async function dispatchDue(db, config, log, time = Date.now(), send = sendAlimtalk) {
+  if (!config?.assignmentTemplateId || !config?.reminderTemplateId) return;
+  const poll = await claimPoll(db, time);
+  if (!poll) return;
+  const current = Math.floor(time / minute) * minute;
+  const from = current - reminderGrace;
+  const initialized = await indexExistingPhones(db, poll, from);
+  const changed = await db.collection(changes).orderBy('updatedAt').limit(120).get();
+  const indexed = await processBatch(changed.docs, doc => syncReminders(db, doc.id, from, doc.ref));
+  const pending = await db.collection(queue).where('runAt', '<=', time).orderBy('runAt').limit(120).get();
+  const dispatched = await processBatch(pending.docs, doc => dispatchJob(db, config, doc, time, log, send));
+  if (new Date(time).getUTCMinutes() === 0) await pruneExpired(db, time);
+  if (!initialized || !indexed || !dispatched) throw new Error('Alimtalk queue processing failed');
 }
 
 module.exports = { queue, addAssignment, syncReminders, nextReminder, dispatchJob, dispatchDue };

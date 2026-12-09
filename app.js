@@ -180,10 +180,14 @@ function pushNow(){
   if(!fb.doc||fb.loading||fb.deleting||fb.withdrawing)return Promise.resolve(false);
   if(fb.syncing)return fb.syncing;
   var ref=fb.doc,version=S.updatedAt,data={json:JSON.stringify(S),updatedAt:version};
+  var alimtalkChange=(window.FIREBASE_CONFIG||{}).adminApi&&fb.db.collection('plannerAlimtalkChanges').doc(ref.id);
   fb.syncing=fb.db.runTransaction(function(tx){
     return tx.get(ref).then(function(snap){
       var remote=snap.exists?snap.data():null;
-      if(fb.doc===ref&&(!remote||(!remote.deleting&&remote.updatedAt<version)))tx.set(ref,data);
+      if(fb.doc===ref&&(!remote||(!remote.deleting&&remote.updatedAt<version))){
+        tx.set(ref,data);
+        if(alimtalkChange)tx.set(alimtalkChange,{updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+      }
     });
   }).then(function(){
     if(fb.doc===ref)fb.error=false;
@@ -585,7 +589,7 @@ function finishWithdrawal(result){
     return deleteAccountCollection(ref,'plannerPushDevices').then(function(){
       if(!managementEnabled())return;
       return deleteAccountCollection(ref,'adminSchedule').then(function(){return deleteAccountCollection(ref,'noticeSnoozes');}).then(function(){
-        if(alimtalkPhone.number)return plannerCall('plannerMember',{action:'releaseAlimtalkPhone'});
+        return plannerCall('plannerMember',{action:'releaseAlimtalkPhone'});
       });
     });
   }).then(function(){

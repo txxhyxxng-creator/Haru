@@ -5,6 +5,7 @@ const { dayNumber } = require('./schedule');
 const { project: studyCatalog, isCatalogKind } = require('./study');
 const { phones, phoneAction } = require('./alimtalk-phone');
 const { addAssignment } = require('./alimtalk-jobs');
+const { markAlimtalkChange } = require('./alimtalk-changes');
 const { settings: solapiSettings } = require('./solapi');
 
 const collections = { schedule: 'adminSchedule', notices: 'plannerNotices', audit: 'plannerAdminAudit', memberViews: 'plannerMemberViews' };
@@ -325,6 +326,7 @@ async function changeSchedule(db, uid, actor, data, operator, now, viewRef) {
       if ((operator && !viewRef) || !previous || kind !== 'plan' || typeof data.done !== 'boolean') invalid('완료 상태를 확인해 주세요.');
       const record = { ...previous, entry: { ...existing, done: data.done } };
       tx.set(ref, record);
+      markAlimtalkChange(tx, db, uid);
       if (viewRef) audit(tx, db, actor, { target: uid, kind, entryId: id, operation, memberView: true }, now);
       return record;
     }
@@ -350,6 +352,7 @@ async function changeSchedule(db, uid, actor, data, operator, now, viewRef) {
       removed: operation === 'remove', updatedAt: Date.now() };
     if (operation === 'create') record.creationId = identifier(data.creationId);
     tx.set(ref, record);
+    markAlimtalkChange(tx, db, uid);
     if (notify) addAssignment(tx, db, uid, kind, id, adminNickname);
     if (operator) audit(tx, db, actor, { target: uid, kind, entryId: id, operation, memberView: !!viewRef }, now);
     return customUnit ? { ...record, customUnit } : record;
@@ -431,6 +434,7 @@ async function saveMemberView(db, ref, actor, changes, now) {
     const notify = added.length && (await tx.get(db.collection(phones).doc(view.target))).exists;
     const adminNickname = notify ? nicknameOf((await tx.get(db.collection('users').doc(actor))).data()) : '';
     tx.set(account, { json, updatedAt }, { merge: true });
+    if (saved.some(field => field === 'plans' || field === 'items' || field === 'done')) markAlimtalkChange(tx, db, view.target);
     if (notify) for (const entry of added) addAssignment(tx, db, view.target, entry.kind, entry.id, adminNickname);
     audit(tx, db, actor, { target: view.target, kind: 'memberView', entryId: ref.id, operation: 'save', fields: saved }, now);
     return { versions };

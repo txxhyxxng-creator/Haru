@@ -50,39 +50,50 @@ Firebase Authentication에서 승인한 계정의 UID에 `haruAdmin: true` 커�
 
 아래 변수 이름을 포함한 템플릿 세 건을 카카오 비즈니스 채널에서 심사받는다. [SOLAPI 알림톡 템플릿 안내](https://solapi.com/kakao-ata-guide)
 
-**하루 휴대폰 인증**
+**하루 휴대폰 인증번호 안내**
 
 ```text
-[하루] 휴대폰 인증 🔐
-인증번호는 [#{인증번호}]예요.
+[하루] 휴대폰 인증번호 안내
+
+■ 인증번호 [#{인증번호}]
+
 하루에서 5분 안에 입력해 주세요.
-본인이 요청한 경우에만 사용해 주세요.
+인증번호는 다른 사람과 공유하지 마세요.
 ```
 
-**하루 관리자 계획 등록**
+**하루 관리자 일정 등록 안내**
 
 ```text
-[하루] 새 계획이 등록됐어요 📘
-#{관리자닉네임}님이 #{계획종류}을 등록했어요.
-• 계획  #{계획명}
-• 일정  #{일정}
+[하루] 관리자 일정 등록 안내
+
+#{관리자닉네임}님이 새 일정을 등록했어요.
+
+■ 일정명 #{계획명}
+■ 구분 #{계획종류}
+■ 일정 #{일정}
+
 하루 캘린더에서 확인해 주세요.
 ```
 
-**하루 계획 알림**
+**하루 일정 알림**
 
 ```text
-[하루] 계획 알림 ⏰
-#{계획명}을 시작할 시간이에요.
-• 날짜  #{일정}
-• 시간  #{시간}
-하루에서 일정을 확인해 주세요.
+[하루] 일정 알림
+
+하루에서 설정한 알림 시간이에요.
+
+■ 일정명 #{계획명}
+■ 일시 #{일정} #{시간}
+
+하루 캘린더에서 확인해 주세요.
 ```
 
 ### 운영 연결
 
-1. 템플릿 승인 후 SOLAPI 채널 ID와 템플릿 ID를 확인한다. API Key와 API Secret은 서버 비밀 설정에 입력한다. [SOLAPI API Key 인증](https://solapi.com/developers/api/authentication-api-key)
-2. Firebase Secret Manager와 Vercel Production에 같은 이름의 `PLANNER_SOLAPI`를 등록한다. Vercel은 인증번호를 발송하고, Firebase는 등록 안내와 예약 알림을 발송한다. 예제 값은 실제 값으로 바꾼다. `requiredFrom`은 신규 가입 시 번호 인증을 요구하기 시작할 시각이다. [Firebase 비밀 설정](https://firebase.google.com/docs/functions/config-env)
+알림톡은 Vercel 서버에서 발송한다. Firestore에 변경 항목과 발송 대기열을 저장하므로 Firebase Spark에서도 동작한다. 매분 호출되는 서버는 취소하거나 완료한 일정을 걸러내고 만료된 발송 기록을 주기적으로 삭제한다.
+
+1. 템플릿 승인 후 SOLAPI의 채널 ID와 템플릿 ID를 확인한다. API Key에는 알림톡 발송 권한(`message:send-ata`)을 지정한다. [SOLAPI 권한 가이드](https://solapi.com/developers/api/authority?q=tb)
+2. Vercel 프로젝트의 **Settings → Environment Variables → Production → Secret**에서 `PLANNER_SOLAPI`를 만든다. 예제 값을 실제 값으로 바꾼다. `requiredFrom`은 신규 가입 시 번호 인증을 요구하기 시작할 시각이다. [Vercel 환경 변수 설정](https://vercel.com/docs/environment-variables/managing-environment-variables)
 
    ```json
    {
@@ -96,8 +107,10 @@ Firebase Authentication에서 승인한 계정의 UID에 `haruAdmin: true` 커�
    }
    ```
 
-3. Firebase CLI에서 `firebase functions:secrets:set PLANNER_SOLAPI --project haru-99ebe`로 비밀을 등록한 뒤 `firebase deploy --only functions:indexAlimtalkUser,functions:indexAlimtalkSchedule,functions:indexAlimtalkPhone,functions:sendNewAlimtalkAssignment,functions:sendAlimtalkReminders --project haru-99ebe`를 실행한다. Vercel Production에 환경 변수를 반영한 배포를 시작한다. [Firebase 예약 함수](https://firebase.google.com/docs/functions/schedule-functions)
-4. Firestore에서 `plannerAlimtalkPhoneAttempts`, `plannerAlimtalkQueue`, `plannerAlimtalkDeliveries`의 `purgeAt`을 TTL 필드로 설정한다. 이후 본인 테스트 번호로 인증, 관리자 등록 안내, 시간 알림을 확인한다.
+3. `node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))"`로 예약 호출용 비밀값을 생성한다. Vercel Production Secret `HARU_ALIMTALK_CRON_SECRET`에 입력한다.
+4. `firebase deploy --only firestore:rules --project haru-99ebe`로 변경 항목을 기록할 수 있게 한 뒤 Vercel 프로덕션을 다시 배포한다.
+5. cron-job.org에 매분 실행되는 `POST https://haruplanner.vercel.app/api/alimtalk-cron` 작업을 만든다. 사용자 지정 헤더 `Authorization` 값에는 `Bearer ` 뒤에 3단계에서 생성한 비밀값을 붙인다. 성공 응답은 `204`다. [cron-job.org 실행 주기 및 사용자 지정 헤더](https://cron-job.org/en/faq/)
+6. 본인 번호에서 인증번호, 관리자 등록 안내, 일정 알림을 확인한다. 알림 시각은 한국 시간이며 호출 시각과 메시지 처리 상황에 따라 도착 시각이 달라질 수 있다.
 
 ### 기존 Web Push 구현
 

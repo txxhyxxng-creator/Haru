@@ -2,6 +2,7 @@
 
 const { createHash, createHmac, randomInt, randomUUID, timingSafeEqual } = require('node:crypto');
 const { sendAlimtalk } = require('./solapi');
+const { markAlimtalkChange } = require('./alimtalk-changes');
 
 const phones = 'plannerAlimtalkPhones';
 const numberOwners = 'plannerAlimtalkNumberOwners';
@@ -56,6 +57,7 @@ async function phoneAction(db, uid, data, config, error, deliver = sendAlimtalk,
         const owner = db.collection(numberOwners).doc(linked.get('key'));
         if ((await tx.get(owner)).get('uid') === uid) tx.delete(owner);
         tx.delete(phone);
+        markAlimtalkChange(tx, db, uid);
       }
       tx.delete(attempt);
     });
@@ -115,6 +117,7 @@ async function phoneAction(db, uid, data, config, error, deliver = sendAlimtalk,
     tx.set(owner, { uid });
     const verified = { number: challenge.number, key: challenge.key, verifiedAt: Date.now() };
     tx.set(phone, verified);
+    markAlimtalkChange(tx, db, uid);
     const { day, count, lastAt, purgeAt } = challenge;
     tx.set(attempt, { day, count, lastAt, purgeAt });
     return phoneStatus(config, verified);
@@ -123,4 +126,4 @@ async function phoneAction(db, uid, data, config, error, deliver = sendAlimtalk,
   return result;
 }
 
-module.exports = { phones, phoneAction };
+module.exports = { phones, attempts, phoneAction };

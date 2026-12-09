@@ -1,7 +1,10 @@
 'use strict';
 
 const { AsyncLocalStorage } = require('node:async_hooks');
+const { createHash, timingSafeEqual } = require('node:crypto');
 const { plannerAdmin, plannerMember, HttpsError } = require('../push-functions/admin');
+const { dispatchDue } = require('../push-functions/alimtalk-jobs');
+const { settings: solapiSettings } = require('../push-functions/solapi');
 
 const projectId = 'haru-99ebe';
 const audience = '//iam.googleapis.com/projects/212667844635/locations/global/workloadIdentityPools/haru-vercel/providers/';
@@ -76,6 +79,31 @@ function createHandler(getServices) {
   };
 }
 
+function createAlimtalkCron(getServices) {
+  return async function alimtalkCron(request) {
+    const reply = (status, headers) => new Response(null, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
+    if (request.method !== 'POST') return reply(405, { Allow: 'POST' });
+    const key = process.env.HARU_ALIMTALK_CRON_SECRET;
+    const bearer = /^Bearer ([^\s]+)$/.exec(request.headers.get('authorization') || '');
+    const digest = value => createHash('sha256').update(value).digest();
+    if (!key || !bearer || !timingSafeEqual(digest(bearer[1]), digest(key))) return reply(401);
+
+    const config = solapiSettings();
+    if (!config?.assignmentTemplateId || !config?.reminderTemplateId) return reply(503);
+    try {
+      const assertion = request.headers.get('x-vercel-oidc-token');
+      await contexts.run(assertion, () => {
+        const { db, deliverAlimtalk } = getServices(assertion);
+        return dispatchDue(db, config, console.warn, Date.now(), deliverAlimtalk);
+      });
+      return reply(204);
+    } catch (error) {
+      console.error('Haru Alimtalk cron failed:', error.code || error.name);
+      return reply(500);
+    }
+  };
+}
+
 function verifyProductionAccess(assertion) {
   return contexts.run(assertion, async () => {
     const { authClient, db } = servicesFor(assertion);
@@ -83,4 +111,8 @@ function verifyProductionAccess(assertion) {
   });
 }
 
-module.exports = { handleManagement: createHandler(servicesFor), createHandler, verifyProductionAccess };
+module.exports = {
+  handleManagement: createHandler(servicesFor),
+  handleAlimtalkCron: createAlimtalkCron(servicesFor),
+  createHandler, createAlimtalkCron, verifyProductionAccess
+};
