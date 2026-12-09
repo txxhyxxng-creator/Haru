@@ -112,6 +112,8 @@ Firebase Authentication에서 승인한 계정의 UID에 `haruAdmin: true` 커�
 5. cron-job.org에 매분 실행되는 `POST https://haruplanner.vercel.app/api/alimtalk-cron` 작업을 만든다. 사용자 지정 헤더 `Authorization` 값에는 `Bearer ` 뒤에 3단계에서 생성한 비밀값을 붙인다. 성공 응답은 `204`다. [cron-job.org 실행 주기 및 사용자 지정 헤더](https://cron-job.org/en/faq/)
 6. 본인 번호에서 인증번호, 관리자 등록 안내, 일정 알림을 확인한다. 알림 시각은 한국 시간이며 호출 시각과 메시지 처리 상황에 따라 도착 시각이 달라질 수 있다.
 
+템플릿을 교체할 때는 Vercel Production의 `PLANNER_SOLAPI_TEMPLATES`에 승인된 템플릿 설정을 넣고 재배포한다. `verification`, `assignment`, `reminder` 아래에 `id`를 지정한다. 강조표기형이면 `title`에 승인된 강조 문구를 입력하고, 본문 변수 목록이 바뀌면 `bodyVariables`에 승인된 변수명만 포함한다. 버튼을 등록한 경우 승인본과 같은 `buttons`를 입력한다. SOLAPI 키와 신규 가입 인증 적용 시각은 `PLANNER_SOLAPI`에서 읽는다.
+
 ### 기존 Web Push 구현
 
 운영 설정의 `pushPublicKey`는 비어 있다. 아래 내용은 기존 Web Push 구현의 설정 기록이다.
