@@ -336,6 +336,7 @@ async function changeSchedule(db, uid, actor, data, operator, now, viewRef) {
     const memberCanEdit = source === 'member' || (operator && !viewRef ? data.memberCanEdit === true : previous.memberCanEdit);
     const notify = operation === 'create' && operator && /^([01]\d|2[0-3]):[0-5]\d$/.test(data.entry?.remindAt || '') &&
       (await tx.get(db.collection(phones).doc(uid))).exists;
+    const adminNickname = notify ? nicknameOf((await tx.get(db.collection('users').doc(actor))).data()) : '';
     let catalog, customUnit;
     let input = data.entry || {};
     if (kind === 'plan' && operation !== 'remove') {
@@ -349,7 +350,7 @@ async function changeSchedule(db, uid, actor, data, operator, now, viewRef) {
       removed: operation === 'remove', updatedAt: Date.now() };
     if (operation === 'create') record.creationId = identifier(data.creationId);
     tx.set(ref, record);
-    if (notify) addAssignment(tx, db, uid, kind, id);
+    if (notify) addAssignment(tx, db, uid, kind, id, adminNickname);
     if (operator) audit(tx, db, actor, { target: uid, kind, entryId: id, operation, memberView: !!viewRef }, now);
     return customUnit ? { ...record, customUnit } : record;
   });
@@ -428,8 +429,9 @@ async function saveMemberView(db, ref, actor, changes, now) {
     const json = JSON.stringify({ ...state, v: state.v || 1, updatedAt });
     if (Buffer.byteLength(json) > 1000000) invalid('저장 공간을 초과했어요.');
     const notify = added.length && (await tx.get(db.collection(phones).doc(view.target))).exists;
+    const adminNickname = notify ? nicknameOf((await tx.get(db.collection('users').doc(actor))).data()) : '';
     tx.set(account, { json, updatedAt }, { merge: true });
-    if (notify) for (const entry of added) addAssignment(tx, db, view.target, entry.kind, entry.id);
+    if (notify) for (const entry of added) addAssignment(tx, db, view.target, entry.kind, entry.id, adminNickname);
     audit(tx, db, actor, { target: view.target, kind: 'memberView', entryId: ref.id, operation: 'save', fields: saved }, now);
     return { versions };
   });

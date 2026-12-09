@@ -22,9 +22,10 @@ function hash(values) {
 function indexRef(db, uid) {
   return db.collection(queue).doc('r_' + uid);
 }
-function addAssignment(tx, db, uid, kind, id, now = Date.now()) {
+function addAssignment(tx, db, uid, kind, id, adminNickname, now = Date.now()) {
   const ref = db.collection(queue).doc('a_' + hash([uid, kind, id]));
-  tx.set(ref, { type: 'assignment', uid, kind, id, runAt: now, purgeAt: new Date(now + day) });
+  const nickname = Array.from(adminNickname.replace(/\s+/g, ' ').trim()).slice(0, 24).join('');
+  tx.set(ref, { type: 'assignment', uid, kind, id, adminNickname: nickname, runAt: now, purgeAt: new Date(now + day) });
 }
 function readState(data) {
   try { return JSON.parse(data?.json || '{}') || {}; } catch { return {}; }
@@ -141,6 +142,7 @@ async function dispatchJob(db, config, doc, now, log, send = sendAlimtalk) {
     const record = data?.entries.get(job.kind + '_' + job.id);
     if (record && clock.test(record.entry.remindAt || '') && job.runAt >= data.phone.verifiedAt && now - job.runAt < 15 * minute) {
       await deliverOnce(db, config, config.assignmentTemplateId, {
+        '#{관리자닉네임}': job.adminNickname || '하루 관리자',
         '#{계획종류}': kinds[job.kind], '#{계획명}': planTitle(record, data), '#{일정}': assignmentDate(job.kind, record.entry)
       }, data.phone.number, ['assignment', job.uid, job.kind, job.id], log, send);
     }
