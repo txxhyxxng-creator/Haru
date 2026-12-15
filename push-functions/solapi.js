@@ -67,10 +67,17 @@ async function sendAlimtalk(config, to, templateId, variables, fetcher = fetch) 
     body: JSON.stringify({ showMessageList: true, messages: [{ to, type: 'ATA', kakaoOptions }] }),
     signal: AbortSignal.timeout(8000)
   });
-  const result = await response.json();
-  const accepted = result.messageList?.[0];
-  if (!response.ok || result.failedMessageList?.length || !accepted?.messageId ||
+  const result = await response.json().catch(() => null);
+  const accepted = result?.messageList?.[0];
+  if (!response.ok || result?.failedMessageList?.length || !accepted?.messageId ||
       (accepted.statusCode && String(accepted.statusCode) !== '2000')) {
+    const failure = result?.failedMessageList?.[0];
+    const code = String(failure?.statusCode || result?.errorCode || accepted?.statusCode || '');
+    console.warn('Haru SOLAPI Alimtalk request rejected', {
+      templateId,
+      httpStatus: response.status,
+      providerCode: /^(?:\d{4}|[A-Za-z][A-Za-z_]{1,63})$/.test(code) ? code : 'unknown'
+    });
     throw new Error('Alimtalk request was not accepted');
   }
   return accepted.messageId;
