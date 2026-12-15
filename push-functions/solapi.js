@@ -7,6 +7,7 @@ const templateIdFields = {
   assignment: 'assignmentTemplateId',
   reminder: 'reminderTemplateId'
 };
+const variableToken = /^#\{[^{}]+\}$/;
 
 function settings(value = process.env.PLANNER_SOLAPI, templateOverrides = process.env.PLANNER_SOLAPI_TEMPLATES) {
   let config;
@@ -26,7 +27,10 @@ function settings(value = process.env.PLANNER_SOLAPI, templateOverrides = proces
           Object.hasOwn(result.templateOptions, template.id) ||
           (template.title !== undefined && typeof template.title !== 'string') ||
           (template.bodyVariables !== undefined && (!Array.isArray(template.bodyVariables) ||
-            template.bodyVariables.some(name => typeof name !== 'string' || !/^#\{[^{}]+\}$/.test(name)))) ||
+            template.bodyVariables.some(name => typeof name !== 'string' || !variableToken.test(name)))) ||
+          (template.linkVariables !== undefined && (!template.linkVariables || typeof template.linkVariables !== 'object' ||
+            Array.isArray(template.linkVariables) || Object.entries(template.linkVariables).some(([name, value]) =>
+              !variableToken.test(name) || typeof value !== 'string' || !value.trim()))) ||
           (template.buttons !== undefined && !Array.isArray(template.buttons))) throw new Error('Invalid template settings');
       result[templateIdFields[kind]] = template.id;
       result.templateOptions[template.id] = template;
@@ -52,6 +56,7 @@ async function sendAlimtalk(config, to, templateId, variables, fetcher = fetch) 
       delete kakaoOptions.variables;
     }
   }
+  if (template?.linkVariables) kakaoOptions.variables = { ...kakaoOptions.variables, ...template.linkVariables };
   if (template?.title) kakaoOptions.title = template.title.replace(/#\{[^{}]+\}/g, valueOf);
   if (template?.buttons) kakaoOptions.buttons = template.buttons;
 
