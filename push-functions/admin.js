@@ -608,11 +608,12 @@ async function plannerAdmin(request, { db, authClient, now }) {
   }
 }
 
-async function plannerMember(request, { db, solapi = solapiSettings(), deliverAlimtalk }) {
+async function plannerMember(request, { db, authClient, solapi = solapiSettings(), deliverAlimtalk }) {
   if (!request.auth) throw new HttpsError('unauthenticated', '먼저 로그인해 주세요.');
   const uid = request.auth.uid;
   const data = request.data || {};
-  if (['alimtalkPhoneStatus', 'sendAlimtalkCode', 'verifyAlimtalkCode', 'releaseAlimtalkPhone'].includes(data.action)) {
+  if (data.action === 'resetAlimtalkPhone') await checkOperator(request.auth, authClient);
+  if (['alimtalkPhoneStatus', 'sendAlimtalkCode', 'verifyAlimtalkCode', 'releaseAlimtalkPhone', 'resetAlimtalkPhone'].includes(data.action)) {
     return phoneAction(db, uid, data, solapi, (code, message) => new HttpsError(code, message), deliverAlimtalk, request.auth.token?.auth_time);
   }
   if (data.action === 'notices') return memberNotices(db, uid);

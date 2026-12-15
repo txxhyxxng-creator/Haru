@@ -1189,7 +1189,7 @@ function viewSettings(){
 }
 function phoneRow(){
   var number=alimtalkPhone.number;
-  if(!alimtalkPhone.available)return '<div class="hrow"><span>휴대폰</span><span class="r">'+(number?esc(number)+' · 인증 완료':'인증 준비 중')+'</span></div>';
+  if(!alimtalkPhone.available&&!canResetPhone())return '<div class="hrow"><span>휴대폰</span><span class="r">'+(number?esc(number)+' · 인증 완료':'인증 준비 중')+'</span></div>';
   return '<button class="hrow" data-a="editPhone"><span>휴대폰</span><span class="r">'+(number?esc(number)+' · 인증 완료':'번호 인증')+'</span>'+icon('right')+'</button>';
 }
 function viewLogin(){
@@ -1597,8 +1597,12 @@ function clearPhoneCheck(){
   clearTimeout(phoneCheck.resend);
   phoneCheck=null;
 }
+function canResetPhone(){
+  return fb.user&&management.operator&&!memberViewUid&&!!alimtalkPhone.number;
+}
 function phoneForm(value){
-  if(!fb.user||!alimtalkPhone.available||memberView)return;
+  if(!fb.user||memberViewUid)return;
+  if(!alimtalkPhone.available){if(canResetPhone())phoneResetForm();return;}
   var body='<label class="fld"><span>휴대폰 번호</span><input type="tel" name="phone" autocomplete="tel" maxlength="18" value="'+esc(value)+'" placeholder="010-1234-5678"></label>'+
     '<p class="note">입력한 번호의 카카오톡으로 인증번호를 보내요. 인증한 번호로 계획 알림을 받을 수 있어요.</p>'+
     '<button type="button" class="btn block" data-a="sendPhoneCode">카카오톡으로 인증번호 받기</button>'+
@@ -1611,7 +1615,51 @@ function phoneForm(value){
   var form=$('#modal form');
   var submit=form.querySelector('[type="submit"]');
   submit.textContent='인증하고 저장';submit.hidden=true;
+  if(canResetPhone())submit.insertAdjacentHTML('beforebegin','<button type="button" class="btn danger" data-a="askPhoneReset">인증 해제</button>');
   phoneCheck={form:form,submit:submit,send:form.querySelector('[data-a="sendPhoneCode"]'),busy:false};
+}
+function phoneResetForm(){
+  if(!canResetPhone())return;
+  var user=fb.user,verifiedAt=alimtalkPhone.verifiedAt;
+  var form=openSheet('휴대폰 인증 해제',
+    '<p class="entry-delete-copy"><strong>'+esc(alimtalkPhone.number)+'</strong> 번호의 인증을 해제할까요?</p>'+
+    '<p class="note">번호를 다시 인증할 때까지 카카오톡 알림톡이 중단돼요.</p>'+
+    '<button type="button" class="btn block" id="reauthPhoneReset" hidden>다시 로그인</button>',function(){
+    return plannerCall('plannerMember',{action:'resetAlimtalkPhone',verifiedAt:verifiedAt}).then(function(result){
+      if(fb.user!==user||alimtalkPhone.verifiedAt>verifiedAt)return false;
+      Object.assign(alimtalkPhone,result);
+      render();
+      if(form.isConnected){
+        if(alimtalkPhone.available)phoneForm();
+        else closeSheet();
+      }
+      toast('휴대폰 인증을 해제했어요.');
+      return false;
+    },function(error){
+      if(!form.isConnected)return false;
+      if(error.code==='functions/unauthenticated'){
+        reauth.hidden=false;
+        submit.hidden=true;
+        return formError('인증을 해제하려면 다시 로그인해 주세요.');
+      }
+      if(error.code==='functions/aborted'){
+        closeSheet();refreshAlimtalkPhone(user);toast(error.message);return false;
+      }
+      throw error;
+    });
+  },null,null,{remote:true,confirmLabel:'인증 해제',destructive:true});
+  var reauth=form.querySelector('#reauthPhoneReset'),submit=form.querySelector('[type="submit"]');
+  reauth.addEventListener('click',function(){
+    var provider=socialProvider(user);
+    if(!provider||fb.user!==user)return;
+    reauth.disabled=true;
+    authenticate(provider,true).then(function(result){
+      if(!form.isConnected||fb.user!==user||!result||!result.user||result.user.uid!==user.uid)return;
+      reauth.hidden=true;
+      submit.hidden=false;
+      form.requestSubmit(submit);
+    }).catch(authError).then(function(){reauth.disabled=false;});
+  });
 }
 function phoneError(check,error){
   if(error&&error.code==='functions/unauthenticated')check.form.querySelector('[data-a="reauthPhone"]').hidden=false;
@@ -2868,6 +2916,7 @@ var A={
   confirmWithdrawal:confirmWithdrawal,
   editNickname:nicknameForm,
   editPhone:function(){phoneForm();},
+  askPhoneReset:phoneResetForm,
   sendPhoneCode:sendPhoneCode,
   reauthPhone:reauthPhone,
   clearReminder:function(d,pointer,trigger){

@@ -35,8 +35,13 @@ function phoneStatus(config, phone) {
   return {
     available: Boolean(config?.verificationTemplateId),
     requiredFrom: config?.verificationTemplateId && typeof config.requiredFrom === 'string' ? config.requiredFrom : '',
-    number: phone?.number ? `010-****-${phone.number.slice(-4)}` : ''
+    number: phone?.number ? `010-****-${phone.number.slice(-4)}` : '',
+    verifiedAt: phone?.verifiedAt || 0
   };
+}
+
+function clearChallenge(tx, attempt, { day, count, lastAt, purgeAt }) {
+  tx.set(attempt, { day, count, lastAt, purgeAt });
 }
 
 async function phoneAction(db, uid, data, config, error, deliver = sendAlimtalk, authTime) {
@@ -49,19 +54,29 @@ async function phoneAction(db, uid, data, config, error, deliver = sendAlimtalk,
     }
   }
   if (data.action === 'alimtalkPhoneStatus') return phoneStatus(config, (await phone.get()).data());
-  if (data.action === 'releaseAlimtalkPhone') {
+  const reset = data.action === 'resetAlimtalkPhone';
+  if (reset || data.action === 'releaseAlimtalkPhone') {
     await db.runTransaction(async tx => {
       const [profile, linked] = await Promise.all([tx.get(account), tx.get(phone)]);
-      if (!profile.get('deleting')) throw error('failed-precondition', '회원 탈퇴 상태를 확인해 주세요.');
+      if (reset) {
+        if (profile.get('deleting')) throw error('failed-precondition', '탈퇴 중인 계정이에요.');
+        if (!linked.exists) return;
+        checkRecentLogin(linked, Date.now());
+        if (data.verifiedAt !== linked.get('verifiedAt')) {
+          throw error('aborted', '인증된 번호가 변경됐어요. 새 번호를 확인해 주세요.');
+        }
+      } else if (!profile.get('deleting')) throw error('failed-precondition', '회원 탈퇴 상태를 확인해 주세요.');
       if (linked.exists) {
         const owner = db.collection(numberOwners).doc(linked.get('key'));
-        if ((await tx.get(owner)).get('uid') === uid) tx.delete(owner);
+        const [occupied, pending] = await Promise.all([tx.get(owner), reset && tx.get(attempt)]);
+        if (occupied.get('uid') === uid) tx.delete(owner);
         tx.delete(phone);
         markAlimtalkChange(tx, db, uid);
+        if (pending?.exists) clearChallenge(tx, attempt, pending.data());
       }
-      tx.delete(attempt);
+      if (!reset) tx.delete(attempt);
     });
-    return { released: true };
+    return reset ? phoneStatus(config) : { released: true };
   }
   if (!config?.verificationTemplateId) throw error('unavailable', '카카오톡 휴대폰 인증을 준비 중이에요.');
   if (data.action === 'sendAlimtalkCode') {
@@ -118,8 +133,7 @@ async function phoneAction(db, uid, data, config, error, deliver = sendAlimtalk,
     const verified = { number: challenge.number, key: challenge.key, verifiedAt: Date.now() };
     tx.set(phone, verified);
     markAlimtalkChange(tx, db, uid);
-    const { day, count, lastAt, purgeAt } = challenge;
-    tx.set(attempt, { day, count, lastAt, purgeAt });
+    clearChallenge(tx, attempt, challenge);
     return phoneStatus(config, verified);
   });
   if (result.error) throw error('failed-precondition', result.error);
