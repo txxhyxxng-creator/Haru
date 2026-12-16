@@ -1018,7 +1018,7 @@ function viewToday(){
 }
 function calendarWeek(days,entries,month,td){
   var first=days[0],last=days[6],lanes=[],bands=[],todoDates={};
-  var counts=days.map(function(){return {plan:0,todo:0,review:0,hidden:0};});
+  var counts=days.map(function(){return {plan:0,todo:0,hidden:0};});
   var weekEntries=entries.filter(function(entry){return entry.date<=last&&entry.end>=first;});
   weekEntries.forEach(function(entry){
     if(entry.kind==='todo')days.forEach(function(date){if(entry.date<=date&&date<=entry.end)todoDates[date]=true;});
@@ -1047,7 +1047,6 @@ function calendarWeek(days,entries,month,td){
     var count=counts[i],label=d.getFullYear()+'년 '+dateLabel(date);
     if(count.plan)label+=', 학습 계획 '+count.plan+'개';
     if(count.todo)label+=', 생활 계획 '+count.todo+'개';
-    if(count.review)label+=', 복습 '+count.review+'개';
     return '<button class="'+classes+'" data-a="planDay" data-date="'+date+'" data-weekday="'+d.getDay()+'" aria-label="'+label+'" aria-haspopup="dialog" aria-pressed="'+selected+'"'+(date===td?' aria-current="date"':'')+'><span class="plan-day-number">'+d.getDate()+'</span>'+(count.hidden?'<span class="plan-overflow" aria-hidden="true">+'+count.hidden+'</span>':'')+'</button>';
   }).join('');
   return '<div class="plan-week" style="--plan-lanes:'+lanes.length+'">'+buttons+(bands.length?'<div class="plan-bands" aria-hidden="true">'+bands.join('')+'</div>':'')+'</div>';
@@ -1066,10 +1065,7 @@ function calendarEntries(first,last){
     if(item.date>last||end<first)return;
     entries.push({date:item.date,end:end,name:item.title,color:item.color,done:isDone(item,item.date),kind:'todo'});
   });
-  if(S.calendarView!=='life')reviewRowsFor(first,last).forEach(function(row){
-    entries.push({date:row.date,end:row.date,name:'복습 · '+row.review.title,color:'sky',done:row.done,kind:'review'});
-  });
-  var order={plan:0,todo:1,review:2};
+  var order={plan:0,todo:1};
   return entries.sort(function(a,b){return order[a.kind]-order[b.kind]||a.date.localeCompare(b.date)||b.end.localeCompare(a.end);});
 }
 function calendarPicker(){
