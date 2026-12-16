@@ -1167,9 +1167,7 @@ function panel(title,content,action){
   return '<section class="panel"><h2>'+title+(action||'')+'</h2>'+content+'</section>';
 }
 function viewStats(){
-  var td=today(),bars='',i,d,r,sum=0,cnt=0;
-  for(i=6;i>=0;i--){d=addDays(td,-i);r=rateOf(d);if(r.total){sum+=r.r;cnt++;}
-    bars+='<div class="b'+(r.total?'':' no-data')+'"><span>'+(r.total?Math.round(r.r*100)+'%':'')+'</span><i style="height:'+Math.round(r.r*80)+'%"></i><span>'+WD[parseYmd(d).getDay()]+'</span></div>';}
+  var td=today(),i,d,r;
   var now=parseYmd(td),y=now.getFullYear(),m=now.getMonth(),first=(new Date(y,m,1).getDay()-firstWeekday()+7)%7,last=new Date(y,m+1,0).getDate();
   var cal=weekdays().map(function(w){return '<span class="w">'+WD[w]+'</span>';}).join('');
   for(i=0;i<first;i++)cal+='<span></span>';
@@ -1191,7 +1189,8 @@ function viewStats(){
   return '<div class="head"><h1 class="tab-title">통계</h1>'+
     '<button type="button" class="stats-focus" data-a="openFocus" aria-haspopup="dialog" title="집중 스톱워치 열기">'+icon('stopwatch')+
       '<span class="stats-focus-copy"><span>오늘 집중</span><strong id="stats-focus-time" data-date="'+td+'" data-recorded="'+focused+'">'+focusTimeLabel(td,focused)+'</strong></span></button></div>'+
-    '<div class="card"><div class="cap">최근 7일 평균 달성률</div><div class="big">'+(cnt?Math.round(sum/cnt*100)+'%':'–')+'</div><div class="bars">'+bars+'</div></div>'+
+    '<button type="button" class="card stats-reviews" data-a="openReviews" data-from="stats" aria-haspopup="dialog">'+
+      '<span class="section-mark">'+icon('repeat')+'</span><strong>복습 모아보기</strong>'+icon('right')+'</button>'+
     panel((m+1)+'월 달성 현황','<div class="cal">'+cal+'</div>')+
     panel('루틴 연속 달성',rout?'<div class="streak-grid">'+rout+'</div>':'<div class="empty">등록된 루틴이 없습니다.</div>');
 }
@@ -2835,7 +2834,7 @@ var A={
         '<span class="l">'+esc(review.title)+'<small>'+dateLabel(review.studyDate)+' 공부</small></span>'+
         '<span class="r">'+review.done.length+'/'+REVIEW_DAYS.length+' 완료</span>'+icon('right')+'</button>';
     }).join('');
-    openSheet('복습 목록',rows,null,null,null,{pointer:pointer,trigger:trigger});
+    openSheet(d.from==='stats'?'복습 모아보기':'복습 목록',rows||'<div class="empty">등록한 복습 기록이 없어요.</div>',null,null,null,{pointer:pointer,trigger:trigger});
   },
   toggleReview:function(d,pointer,trigger){
     var review=byId(S.reviews,d.id),round=Number(d.round);

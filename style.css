@@ -758,10 +758,9 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .stats-focus-copy { display: grid; min-width: 0; line-height: 1.25; overflow-wrap: anywhere; }
 .stats-focus-copy > span { color: var(--sub); font-size: .75rem; font-weight: 650; }
 .stats-focus-copy > strong { font-size: .9375rem; font-variant-numeric: tabular-nums; }
-.bars { display: flex; align-items: flex-end; gap: 6px; height: 105px; margin-top: 10px; }
-.bars .b { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; color: var(--sub); font-size: .75rem; gap: 2px; }
-.bars .b i { display: block; width: 100%; max-width: 27px; background: var(--accent); border-radius: 5px 5px 2px 2px; min-height: 2px; }
-.bars .b.no-data i { background: var(--line); }
+.stats-reviews { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; text-align: start; }
+.stats-reviews strong { flex: 1; }
+.stats-reviews > svg { flex: none; width: 16px; height: 16px; color: var(--sub); }
 .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; max-width: 420px; }
 .cal span { aspect-ratio: 1; display: grid; place-items: center; border-radius: 8px; color: var(--sub); font-size: .875rem; }
 .cal .w { aspect-ratio: auto; padding: 4px 0; }
@@ -891,7 +890,7 @@ body.timing #toast { bottom: calc(var(--tab-h) + var(--tab-bottom) + 77px); }
   .menu .menu-danger:hover, .btn.danger:hover { background: var(--danger-hover); }
   .plan-more:hover, .plan-transfer .link:hover { background: rgba(255,255,255,.76); }
   .focus-entry:not([data-state="running"]):hover { background: var(--accent-soft); }
-  .stats-focus:hover { background: var(--accent-soft); }
+  .stats-focus:hover, .stats-reviews:hover { background: var(--accent-soft); }
   .calendar-options button:not([aria-pressed="true"]):hover { background: var(--surface); }
   .plan-toolbar button:hover, .plan-day:not([aria-pressed="true"]):hover .plan-day-number { background: var(--surface); }
   .plan-toolbar .plan-add:hover { background: #dfe7ff; }
