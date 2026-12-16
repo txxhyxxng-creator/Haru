@@ -2483,11 +2483,13 @@ function reviewForm(entry,pointer,trigger){
   var input=form.elements.studyDate,preview=form.querySelector('.review-dates');
   function updateDates(){
     var dates=validPlanDate(input.value)?reviewDates(input.value):[];
-    preview.innerHTML=dates.every(validPlanDate)?dates.map(function(date,index){
+    if(!dates.length||!dates.every(validPlanDate)){preview.innerHTML='';return;}
+    var firstStudy='<li class="chip review-start"><span>첫 공부</span><time datetime="'+input.value+'">'+shortDate(input.value)+'</time></li>';
+    preview.innerHTML=firstStudy+dates.map(function(date,index){
       var round=index+1,done=entry&&entry.done.indexOf(round)>=0;
       return '<li class="chip"'+(done?' data-done':'')+'><span>'+round+'차</span><time datetime="'+date+'">'+shortDate(date)+'</time>'+
         (done?'<span class="visually-hidden">완료</span>'+icon('check'):'')+'</li>';
-    }).join(''):'';
+    }).join('');
   }
   input.addEventListener('input',updateDates);
   input.addEventListener('change',updateDates);
