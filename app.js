@@ -2,6 +2,7 @@
 'use strict';
 var LS_KEY='planner_state_v1', OWNER_KEY='planner_owner_v1', WITHDRAWAL_KEY='planner_withdrawal_v1', MANAGEMENT_KEY='planner_managed_v1';
 var WD=['일','월','화','수','목','금','토'];
+var REVIEW_DAYS=[1,3,7,14,30];
 var CALENDAR_VIEWS=[{id:'all',title:'전체 캘린더',mark:'layers'},{id:'study',title:'공부 캘린더',mark:'subjects'},{id:'life',title:'생활 캘린더',mark:'task'}];
 var ITEM_ICONS={walk:'산책',dumbbell:'운동',drop:'물',pill:'영양제',subjects:'독서',
   sun:'아침',moon:'수면',leaf:'식물',broom:'청소',meal:'식사',clock:'시간'};
@@ -27,7 +28,7 @@ var SUBJECT_PALETTE=[
 
 function defaultState(){return {v:1,updatedAt:0,
   categories:[{id:'c1',name:'공부',scope:'study'}],
-  items:[],done:{},subjects:[],plans:[],customUnits:[],sessions:[],ddays:[],timer:null,weekStart:0,calendarView:'all',taskOrder:{},routineOrder:[]};}
+  items:[],done:{},subjects:[],plans:[],reviews:[],customUnits:[],sessions:[],ddays:[],timer:null,weekStart:0,calendarView:'all',taskOrder:{},routineOrder:[]};}
 function normalize(o){var d=defaultState();if(!o||typeof o!=='object'||Array.isArray(o))return d;
   if(!byId(CALENDAR_VIEWS,o.calendarView))o.calendarView=o.showCalendarLife===false?'study':'all';
   Object.keys(d).forEach(function(k){
@@ -715,6 +716,19 @@ function tasksFor(date){
   allItems().forEach(function(it){if(isSched(it,date)){(it.type==='routine'?routines:todos).push({kind:it.type,ref:it,done:isDone(it,date)});}});
   return {plans:plans,routines:routines,todos:todos,all:plans.concat(routines,todos)};
 }
+function reviewDates(studyDate){
+  return REVIEW_DAYS.map(function(days){return addDays(studyDate,days);});
+}
+function reviewRowsFor(first,last){
+  var rows=[];
+  S.reviews.forEach(function(review){
+    if(!review||!validPlanDate(review.studyDate)||!Array.isArray(review.done)||review.studyDate>=last)return;
+    reviewDates(review.studyDate).forEach(function(date,index){
+      if(date>=first&&date<=last)rows.push({review:review,date:date,round:index+1,done:review.done.indexOf(index+1)>=0});
+    });
+  });
+  return rows;
+}
 function taskRate(tasks,scope){
   var a=scope==='study'?tasks.plans:scope==='life'?tasks.todos.concat(tasks.routines):tasks.all;
   var d=a.filter(function(x){return x.done;}).length;
@@ -877,6 +891,22 @@ function section(title,list,emptyMsg,addAct,mark){
   return '<section class="checklist" data-list="'+mark+'"><h2><span class="section-mark">'+icon(mark)+'</span>'+title+'<span class="count">'+list.length+'</span><button aria-label="'+title+' 추가" data-a="'+addAct+'">'+icon('plus')+'추가</button></h2>'+
     (list.length?'<div class="today-item-list">'+orderedDayRows(list,list[0].kind,ui.date).map(function(x){return rowHtml(x,{date:ui.date,sort:list.length>1});}).join('')+'</div>':'<div class="empty">'+emptyMsg+'</div>')+'</section>';
 }
+function reviewRow(row){
+  var entry=row.review,id=esc(entry.id),round=row.round+'차 복습';
+  return '<div '+blockAttrs('row review-row'+(row.done?' done':''),'sky')+'>'+
+    '<button type="button" class="chk" data-a="toggleReview" data-id="'+id+'" data-round="'+row.round+'" data-date="'+row.date+'" aria-label="'+esc(entry.title)+' '+round+' 완료" aria-pressed="'+row.done+'"></button>'+
+    '<button type="button" class="row-body" data-a="editReview" data-id="'+id+'" aria-haspopup="dialog">'+
+      '<span class="row-title">'+esc(entry.title)+'</span><span class="row-sub">'+round+' · '+shortDate(entry.studyDate)+' 공부</span></button></div>';
+}
+function reviewSection(rows){
+  var done=rows.filter(function(row){return row.done;}).length;
+  return '<section class="checklist review-checklist" aria-labelledby="reviewHeading"><div class="group-head">'+
+    '<h2 id="reviewHeading"><span class="section-mark">'+icon('repeat')+'</span>복습'+
+      (rows.length?'<span class="count" aria-label="'+rows.length+'개 중 '+done+'개 완료">'+done+'/'+rows.length+'</span>':'')+'</h2>'+
+    (S.reviews.length?'<button type="button" class="link" data-a="openReviews" aria-label="복습 목록" aria-haspopup="dialog">목록</button>':'')+
+    '<button type="button" class="link tint" data-a="addReview" aria-label="복습 등록" aria-haspopup="dialog">'+icon('plus')+'등록</button></div>'+
+    (rows.length?rows.map(reviewRow).join(''):'<div class="empty">이날 예정된 복습이 없어요.</div>')+'</section>';
+}
 function noticeEntry(){
   var latest=management.notices[0];
   if(!latest)return '';
@@ -938,7 +968,7 @@ function viewToday(){
     var active=ui.todayScope===scope.id;
     return '<button class="scope-option" data-a="todayScope" data-id="'+scope.id+'" aria-pressed="'+active+'">'+icon(scope.mark)+scope.name+'</button>';
   }).join('');
-  var lists=study?section('학습 계획',t.plans,'등록한 학습 계획이 없습니다.','addPlan','subjects'):
+  var lists=study?section('학습 계획',t.plans,'등록한 학습 계획이 없습니다.','addPlan','subjects')+reviewSection(reviewRowsFor(date,date)):
     section('계획',t.todos,'등록한 계획이 없습니다.','addTodo','task')+
     section('루틴·습관',t.routines,'예정된 루틴이 없습니다.','addRoutine','repeat');
   var todaySec=study&&studySec(function(x){return x.date===date;});
@@ -957,7 +987,7 @@ function viewToday(){
 }
 function calendarWeek(days,entries,month,td){
   var first=days[0],last=days[6],lanes=[],bands=[],todoDates={};
-  var counts=days.map(function(){return {plan:0,todo:0,hidden:0};});
+  var counts=days.map(function(){return {plan:0,todo:0,review:0,hidden:0};});
   var weekEntries=entries.filter(function(entry){return entry.date<=last&&entry.end>=first;});
   weekEntries.forEach(function(entry){
     if(entry.kind==='todo')days.forEach(function(date){if(entry.date<=date&&date<=entry.end)todoDates[date]=true;});
@@ -986,6 +1016,7 @@ function calendarWeek(days,entries,month,td){
     var count=counts[i],label=d.getFullYear()+'년 '+dateLabel(date);
     if(count.plan)label+=', 학습 계획 '+count.plan+'개';
     if(count.todo)label+=', 생활 계획 '+count.todo+'개';
+    if(count.review)label+=', 복습 '+count.review+'개';
     return '<button class="'+classes+'" data-a="planDay" data-date="'+date+'" data-weekday="'+d.getDay()+'" aria-label="'+label+'" aria-haspopup="dialog" aria-pressed="'+selected+'"'+(date===td?' aria-current="date"':'')+'><span class="plan-day-number">'+d.getDate()+'</span>'+(count.hidden?'<span class="plan-overflow" aria-hidden="true">+'+count.hidden+'</span>':'')+'</button>';
   }).join('');
   return '<div class="plan-week" style="--plan-lanes:'+lanes.length+'">'+buttons+(bands.length?'<div class="plan-bands" aria-hidden="true">'+bands.join('')+'</div>':'')+'</div>';
@@ -1004,7 +1035,11 @@ function calendarEntries(first,last){
     if(item.date>last||end<first)return;
     entries.push({date:item.date,end:end,name:item.title,color:item.color,done:isDone(item,item.date),kind:'todo'});
   });
-  return entries.sort(function(a,b){return a.kind.localeCompare(b.kind)||a.date.localeCompare(b.date)||b.end.localeCompare(a.end);});
+  if(S.calendarView!=='life')reviewRowsFor(first,last).forEach(function(row){
+    entries.push({date:row.date,end:row.date,name:'복습 · '+row.review.title,color:'sky',done:row.done,kind:'review'});
+  });
+  var order={plan:0,todo:1,review:2};
+  return entries.sort(function(a,b){return order[a.kind]-order[b.kind]||a.date.localeCompare(b.date)||b.end.localeCompare(a.end);});
 }
 function calendarPicker(){
   var selected=byId(CALENDAR_VIEWS,S.calendarView);
@@ -1367,7 +1402,11 @@ function renderDay(){
     $('#day-modal [data-a="quickAddTodo"]').hidden=!showLife;
     $('#day-modal [data-a="addPlan"]').hidden=!showStudy;
     rate=taskRate(tasks,S.calendarView);
+    var reviews=showStudy?reviewRowsFor(dayDate,dayDate):[];
+    rate.total+=reviews.length;
+    rate.done+=reviews.filter(function(row){return row.done;}).length;
     content=(showStudy?dayGroup('학습 계획',orderedDayRows(tasks.plans,'plan',dayDate),'subjects',dayDate):'')+
+      (reviews.length?'<section class="day-group"><h4>'+icon('repeat')+'복습</h4>'+reviews.map(reviewRow).join('')+'</section>':'')+
       (showLife?dayGroup(S.calendarView==='life'?'계획':'생활 계획',orderedDayRows(tasks.todos,'todo',dayDate),'task',dayDate)+
         dayRoutineGroup(tasks.routines,dayDate):'');
   }
@@ -2423,6 +2462,37 @@ function ddayForm(d){
     var x=d||{id:uid()};x.title=title;x.date=fd.get('date');if(!d)S.ddays.push(x);
   },d?function(){S.ddays=S.ddays.filter(function(x){return x.id!==d.id;});}:null);
 }
+function reviewForm(entry,pointer,trigger){
+  var body='<label class="fld"><span>공부한 내용</span><input name="title" maxlength="100" autocomplete="off" value="'+esc(entry&&entry.title)+'" placeholder="예: 교육학 1강 형성평가"></label>'+
+    pickerField('공부한 날짜','date','studyDate',entry?entry.studyDate:ui.date)+
+    '<div class="review-date-preview"><h4>복습 일정</h4><ul class="review-dates" aria-live="polite"></ul></div>';
+  var form=openSheet(entry?'복습 수정':'복습 등록',body,function(fd){
+    var title=(fd.get('title')||'').trim(),date=fd.get('studyDate');
+    if(!title||title.length>100)return formError('공부한 내용을 1~100자로 입력해 주세요.');
+    if(!validPlanDate(date)||!reviewDates(date).every(validPlanDate))return formError('공부한 날짜를 확인해 주세요.');
+    if(entry){
+      var current=byId(S.reviews,entry.id);
+      if(!current)return formError('복습 기록을 찾을 수 없어요.');
+      current.title=title;current.studyDate=date;
+    }else{
+      S.reviews.push({id:uid(),title:title,studyDate:date,done:[]});
+      toast('복습 일정 '+REVIEW_DAYS.length+'개를 등록했어요.');
+    }
+  },entry?function(){S.reviews=S.reviews.filter(function(item){return item.id!==entry.id;});}:null,null,
+  {pointer:pointer,trigger:trigger,removePrompt:'이 공부 기록의 복습 일정과 완료 기록을 모두 삭제할까요?'});
+  var input=form.elements.studyDate,preview=form.querySelector('.review-dates');
+  function updateDates(){
+    var dates=validPlanDate(input.value)?reviewDates(input.value):[];
+    preview.innerHTML=dates.every(validPlanDate)?dates.map(function(date,index){
+      var round=index+1,done=entry&&entry.done.indexOf(round)>=0;
+      return '<li class="chip"'+(done?' data-done':'')+'><span>'+round+'차</span><time datetime="'+date+'">'+shortDate(date)+'</time>'+
+        (done?'<span class="visually-hidden">완료</span>'+icon('check'):'')+'</li>';
+    }).join(''):'';
+  }
+  input.addEventListener('input',updateDates);
+  input.addEventListener('change',updateDates);
+  updateDates();
+}
 
 /* ---------- actions ---------- */
 function moveSubject(id,targetId){
@@ -2708,6 +2778,32 @@ var A={
   weekShift:function(d){ui.date=addDays(ui.date,+d.n);render();},
   goToday:function(){ui.date=today();render();},
   todayScope:function(d){ui.todayScope=d.id;render();$('[data-a="todayScope"][aria-pressed="true"]').focus();},
+  addReview:function(d,pointer,trigger){reviewForm(null,pointer,trigger);},
+  editReview:function(d,pointer,trigger){
+    var review=byId(S.reviews,d.id);
+    if(review)reviewForm(review,pointer,trigger);
+  },
+  openReviews:function(d,pointer,trigger){
+    var records=S.reviews.slice().sort(function(a,b){return b.studyDate.localeCompare(a.studyDate);});
+    var rows=records.map(function(review){
+      return '<button type="button" class="hrow review-record" data-a="editReview" data-id="'+esc(review.id)+'" aria-haspopup="dialog">'+
+        '<span class="l">'+esc(review.title)+'<small>'+dateLabel(review.studyDate)+' 공부</small></span>'+
+        '<span class="r">'+review.done.length+'/'+REVIEW_DAYS.length+' 완료</span>'+icon('right')+'</button>';
+    }).join('');
+    openSheet('복습 목록',rows,null,null,null,{pointer:pointer,trigger:trigger});
+  },
+  toggleReview:function(d,pointer,trigger){
+    var review=byId(S.reviews,d.id),round=Number(d.round);
+    if(!review||reviewDates(review.studyDate)[round-1]!==d.date)return;
+    var index=review.done.indexOf(round),inDay=!!trigger.closest('#day-modal');
+    if(index<0)review.done.push(round);else review.done.splice(index,1);
+    save();render();
+    var buttons=$(inDay?'#day-modal':'#app').querySelectorAll('[data-a="toggleReview"]');
+    var button=Array.prototype.find.call(buttons,function(item){return item.dataset.id===d.id&&item.dataset.round===d.round;});
+    if(!button)return;
+    button.focus({preventScroll:true});
+    if(pointer&&index<0)animateUi(button,[{transform:'scale(.88)'},{transform:'scale(1)'}],150);
+  },
   toggle:function(d,pointer,trigger){
     var inDay=!!trigger.closest('#day-modal');
     var ringBefore=pointer?$('.ring-value'):null;

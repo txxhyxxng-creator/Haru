@@ -176,6 +176,14 @@ h2 button svg, .link svg { width: 16px; height: 16px; }
 .checklist .section-mark { width: 38px; height: 38px; color: var(--list-ink); background: var(--list-mark); }
 .count { color: var(--sub); background: var(--surface); border-radius: 99px; min-width: 25px; text-align: center; padding: 1px 5px; font-size: .8125rem; font-weight: 650; }
 .checklist .count { color: var(--list-ink); background: var(--list-row); }
+.review-checklist .link:not(.tint) { color: var(--list-ink); }
+.review-checklist .link.tint { color: var(--list-ink); background: var(--list-mark); }
+.review-record small { display: block; color: var(--sub); font-size: .8125rem; }
+.review-date-preview h4 { margin: 0 0 6px; color: var(--sub); font-size: .875rem; }
+.review-dates { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.review-dates .chip { display: flex; align-items: center; gap: 5px; padding-inline: 9px; }
+.review-dates .chip > span:first-child, .review-dates [data-done] { color: var(--accent-ink); font-weight: 650; }
+.review-dates svg { width: 12px; height: 12px; }
 .row { display: flex; align-items: center; gap: 3px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .row:last-child { border-bottom: 0; }
 .row.tinted {
