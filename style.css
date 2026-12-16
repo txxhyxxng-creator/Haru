@@ -523,6 +523,8 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
   font-size: .8125rem;
 }
 .color-swatch { flex: none; width: 14px; height: 14px; border: 1px solid rgba(23,30,49,.2); border-radius: 50%; background: var(--swatch); }
+.block-color-options .color-tile { padding-inline: 5px; text-align: center; }
+.block-color-options .color-tile > span { min-width: 0; overflow-wrap: anywhere; }
 .color-option input:checked + .color-tile { border-color: var(--accent-ink); background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
 .color-option input:focus-visible + .color-tile { outline: 2px solid var(--accent); outline-offset: 1px; }
 :is(#composer-option-routineIcon, #composer-option-todoIcon) .color-tile { flex-direction: column; gap: 2px; line-height: 1.2; }
@@ -788,6 +790,9 @@ button.hrow .r { margin-inline-start: auto; }
 .settings-panel .section-mark { color: var(--setting-ink); background: var(--setting-fill); }
 .setting-note { padding: 9px 11px; border-radius: 11px; background: var(--setting-fill); color: var(--setting-ink); font-size: .875rem; }
 .settings-panel .hrow small { display: block; color: var(--sub); font-size: .8125rem; }
+.palette-settings-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 112px), 1fr)); gap: 6px; }
+.palette-setting-color { display: flex; align-items: center; min-height: 44px; gap: 7px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 11px; background: var(--block-fill); color: var(--text); font-size: .8125rem; font-weight: 650; text-align: start; }
+.palette-setting-color > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .day-tag { flex: none; padding: 4px 9px; border-radius: 10px; background: var(--setting-fill); color: var(--setting-ink); font-size: .8125rem; font-weight: 700; }
 .settings-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
 .settings-actions button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 5px; border: 1px solid var(--line); border-radius: 13px; background: white; color: var(--sub); font-size: .875rem; font-weight: 650; }

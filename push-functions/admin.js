@@ -20,7 +20,7 @@ const basicUnits = new Map([['lecture', '인터넷 강의'], ['page', '페이지
 const studyRecordKinds = ['category', 'subject', 'unit'];
 const icons = ['walk', 'dumbbell', 'drop', 'pill', 'subjects', 'sun', 'moon', 'leaf', 'broom', 'meal', 'clock'];
 const colors = ['blue', 'sky', 'mint', 'violet', 'pink', 'peach', 'yellow'];
-const stateLists = ['categories', 'subjects', 'customUnits', 'items', 'plans', 'reviews', 'sessions', 'ddays'];
+const stateLists = ['categories', 'subjects', 'customUnits', 'items', 'plans', 'reviews', 'blockPalette', 'sessions', 'ddays'];
 const memberFields = [...stateLists, 'done', 'timer', 'weekStart', 'calendarView', 'taskOrder', 'routineOrder', 'subjectOrder'];
 const memberViewMs = 30 * 60 * 1000;
 

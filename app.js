@@ -26,9 +26,12 @@ var SUBJECT_PALETTE=[
   '#A9351D','#C45319','#3F6925','#126961','#0C6D9E','#2C397F','#501B71'
 ];
 
+function defaultBlockPalette(){
+  return Object.keys(BLOCK_COLORS).map(function(key){return {id:key,name:BLOCK_COLORS[key].name,value:key};});
+}
 function defaultState(){return {v:1,updatedAt:0,
   categories:[{id:'c1',name:'공부',scope:'study'}],
-  items:[],done:{},subjects:[],plans:[],reviews:[],customUnits:[],sessions:[],ddays:[],timer:null,weekStart:0,calendarView:'all',taskOrder:{},routineOrder:[]};}
+  items:[],done:{},subjects:[],plans:[],reviews:[],blockPalette:defaultBlockPalette(),customUnits:[],sessions:[],ddays:[],timer:null,weekStart:0,calendarView:'all',taskOrder:{},routineOrder:[]};}
 function normalize(o){var d=defaultState();if(!o||typeof o!=='object'||Array.isArray(o))return d;
   if(!byId(CALENDAR_VIEWS,o.calendarView))o.calendarView=o.showCalendarLife===false?'study':'all';
   Object.keys(d).forEach(function(k){
@@ -969,12 +972,12 @@ function viewToday(){
     return '<button class="scope-option" data-a="todayScope" data-id="'+scope.id+'" aria-pressed="'+active+'">'+icon(scope.mark)+scope.name+'</button>';
   }).join('');
   var lists=study?section('학습 계획',t.plans,'등록한 학습 계획이 없습니다.','addPlan','subjects')+reviewSection(reviewRowsFor(date,date)):
-    section('계획',t.todos,'등록한 계획이 없습니다.','addTodo','task')+
+    section('생활 계획',t.todos,'등록한 생활 계획이 없어요.','addTodo','task')+
     section('루틴·습관',t.routines,'예정된 루틴이 없습니다.','addRoutine','repeat');
   var todaySec=study&&studySec(function(x){return x.date===date;});
   var pct=Math.round(r.r*100);
   return '<div class="head today-head"><div><div class="sm">'+(date===td?'오늘':parseYmd(date).getFullYear()+'년')+'</div><h1 class="tab-title">'+dateLabel(date)+'</h1></div>'+
-      (date!==td?'<button class="link" data-a="goToday">오늘로</button>':'')+'<button class="btn primary new-item" data-a="add">'+icon('plus')+'추가</button></div>'+
+      (date!==td?'<button class="link" data-a="goToday">오늘로</button>':'')+'<button type="button" class="btn primary new-item" data-a="add" aria-haspopup="dialog">'+icon('plus')+'추가</button></div>'+
     noticeEntry()+
     '<div class="day-overview"><div><div class="week"><button class="nav" data-a="weekShift" data-n="-7" aria-label="이전 주">'+icon('left')+'</button>'+wk+'<button class="nav" data-a="weekShift" data-n="7" aria-label="다음 주">'+icon('right')+'</button></div>'+(dd?'<div class="chips countdowns">'+dd+'</div>':'')+'</div>'+
     '<div class="day-summary"><div class="scope-control" role="group" aria-label="오늘 보기">'+scopes+'</div>'+
@@ -1209,11 +1212,22 @@ function accountCard(user){
 function settingsPanel(title,mark,content,action){
   return '<section class="panel settings-panel" data-mark="'+mark+'"><h2><span class="section-mark">'+icon(mark)+'</span><span>'+title+'</span>'+(action||'')+'</h2>'+content+'</section>';
 }
+function blockPaletteSettings(){
+  var options=S.blockPalette.map(function(entry){
+    var color=blockColor(entry.value);
+    if(!color)return '';
+    return '<button type="button" class="palette-setting-color" data-a="editPaletteColor" data-id="'+esc(entry.id)+'" aria-label="'+esc(entry.name)+' 색상 수정" aria-haspopup="dialog" style="--swatch:'+color.swatch+';--block-fill:'+color.fill+'">'+
+      '<span class="color-swatch" aria-hidden="true"></span><span>'+esc(entry.name)+'</span></button>';
+  }).join('');
+  return settingsPanel('블록 색상','palette',options?'<div class="palette-settings-grid">'+options+'</div>':'<div class="setting-note">추가한 색상은 일정과 과목에서 고를 수 있어요.</div>',
+    '<button type="button" data-a="addPaletteColor" aria-label="블록 색상 추가" aria-haspopup="dialog">'+icon('plus')+'추가</button>');
+}
 function viewSettings(){
   var dds=S.ddays.slice().sort(function(a,b){return a.date<b.date?-1:1;}).map(function(x){return '<button class="hrow" data-a="editDday" data-id="'+esc(x.id)+'"><span class="l">'+esc(x.title)+'<small>'+esc(x.date)+'</small></span><span class="day-tag">'+ddayText(x.date)+'</span></button>';}).join('');
   return '<div class="settings-page"><div class="head"><h1 class="tab-title">설정</h1></div>'+
     (memberView?'':accountCard(fb.user)+(management.operator?'<a class="member-notice settings-admin" href="/admin"><span class="section-mark">'+icon('layers')+'</span><strong>관리자 패널</strong>'+icon('right')+'</a>':''))+'<div class="settings-grid">'+
     settingsPanel('달력','today','<label class="hrow week-start"><span>한 주의 시작</span><select data-c="weekStart"><option value="0">일요일</option><option value="1"'+(firstWeekday()?' selected':'')+'>월요일</option></select></label>')+
+    blockPaletteSettings()+
     (memberView?'':settingsPanel('알림','bell',alimtalkPhone.available?'<div class="setting-note">'+
       (alimtalkPhone.number?'설정한 시간에 카카오톡 알림톡을 보내요.':'카카오톡 알림을 받으려면 계정에서 휴대폰 번호를 인증해 주세요.')+
       '</div>':pushKey()?pushSettings():'<div class="setting-note">카카오톡 알림톡을 준비 중이에요.</div>'))+
@@ -1407,7 +1421,7 @@ function renderDay(){
     rate.done+=reviews.filter(function(row){return row.done;}).length;
     content=(showStudy?dayGroup('학습 계획',orderedDayRows(tasks.plans,'plan',dayDate),'subjects',dayDate):'')+
       (reviews.length?'<section class="day-group"><h4>'+icon('repeat')+'복습</h4>'+reviews.map(reviewRow).join('')+'</section>':'')+
-      (showLife?dayGroup(S.calendarView==='life'?'계획':'생활 계획',orderedDayRows(tasks.todos,'todo',dayDate),'task',dayDate)+
+      (showLife?dayGroup('생활 계획',orderedDayRows(tasks.todos,'todo',dayDate),'task',dayDate)+
         dayRoutineGroup(tasks.routines,dayDate):'');
   }
   summary.hidden=!rate.total;
@@ -1754,23 +1768,29 @@ function studyCategorySelect(sel){
 }
 function blockColorField(selected){
   if(!presetBlockColor(selected))selected=normalizeHexColor(selected);
-  var keys=[''].concat(Object.keys(BLOCK_COLORS));
-  if(selected&&!presetBlockColor(selected))keys.push(selected);
-  return '<fieldset class="color-field"><legend>블록 색상</legend><div class="color-grid">'+
-    keys.map(function(key){
-      var color=blockColor(key);
-      return '<label class="color-option"><input type="radio" name="blockColor" value="'+esc(key)+'"'+(selected===key?' checked':'')+'>'+
+  var options=[{name:'기본',value:''}].concat(S.blockPalette);
+  if(selected&&!options.some(function(option){return option.value===selected;})){
+    options.push({name:blockColorName(selected),value:selected});
+  }
+  return '<fieldset class="color-field"><legend>블록 색상</legend><div class="color-grid block-color-options">'+
+    options.map(function(option){
+      var color=blockColor(option.value);
+      return '<label class="color-option"><input type="radio" name="blockColor" value="'+esc(option.value)+'"'+(selected===option.value?' checked':'')+'>'+
         '<span class="color-tile"><i class="color-swatch" aria-hidden="true" style="--swatch:'+(color?color.swatch:'#FFFFFF')+'"></i>'+
-        (blockColorName(key)||'기본')+'</span></label>';
+        '<span>'+esc(option.name)+'</span></span></label>';
     }).join('')+'</div></fieldset>';
 }
-function paletteSwatch(group,key,hex,selected){
-  var label=hex||'기본';
+function paletteSwatch(group,key,hex,selected,name){
+  var label=esc(name||hex||'기본');
   return '<label class="palette-swatch" title="'+label+'"><input type="radio" name="'+group+'" value="'+esc(key)+'" aria-label="'+label+'"'+(selected?' checked':'')+'>'+
     '<span class="palette-chip" aria-hidden="true"'+(hex?' style="--swatch:'+hex+'"':'')+'>'+(hex?'':'기본')+'</span></label>';
 }
-function subjectColorField(key,label){
+function subjectColorField(key,label,showSaved){
   var color=blockColor(key);
+  var saved=showSaved===false?'':S.blockPalette.map(function(entry){
+    var choice=blockColor(entry.value);
+    return choice?paletteSwatch('savedSubjectColor',entry.value,choice.swatch,key===entry.value,entry.name):'';
+  }).join('');
   return '<fieldset class="color-field subject-palette"><legend>'+esc(label||'블록 색상')+'</legend>'+
     '<input type="hidden" name="blockColor" value="'+(color?esc(key):'')+'">'+
     '<p class="palette-caption" id="usedColorsTitle">사용 중인 색상</p>'+
@@ -1785,6 +1805,7 @@ function subjectColorField(key,label){
     '<div class="palette-code"><label class="fld"><span>HEX 색상 코드</span><input type="text" name="customColorCode" maxlength="7" placeholder="#4F6EF7" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="customColorError"></label>'+
     '<span class="custom-sample" aria-hidden="true"></span><button type="button" class="btn" data-apply-color>적용</button></div>'+
     '<p class="form-error" id="customColorError" role="alert" hidden>HEX 색상 코드를 3자리 또는 6자리로 입력해 주세요.</p></div>'+
+    (saved?'<p class="palette-caption" id="savedColorsTitle">내 블록 색상</p><div class="palette-used" role="group" aria-labelledby="savedColorsTitle">'+saved+'</div>':'')+
     '<p class="palette-caption" id="basicColorsTitle">기본 팔레트</p>'+
     '<div class="palette-basic" role="group" aria-labelledby="basicColorsTitle">'+
     SUBJECT_PALETTE.map(function(hex){return paletteSwatch('basicSubjectColor',hex,hex,color&&color.swatch===hex);}).join('')+'</div></fieldset>';
@@ -1826,8 +1847,8 @@ function bindSubjectPalette(form,subjects){
     selected.value=key;
     renderUsed();
     var choice=blockColor(key);
-    Array.prototype.forEach.call(field.querySelectorAll('[name=basicSubjectColor]'),function(input){
-      input.checked=!!choice&&input.value===choice.swatch;
+    Array.prototype.forEach.call(field.querySelectorAll('[name=basicSubjectColor],[name=savedSubjectColor]'),function(input){
+      input.checked=input.name==='savedSubjectColor'?input.value===key:!!choice&&input.value===choice.swatch;
     });
     showEditor(false);
   }
@@ -1864,7 +1885,7 @@ function bindSubjectPalette(form,subjects){
   renderUsed();
   field.addEventListener('change',function(e){
     var input=e.target;
-    if(input.name!=='basicSubjectColor'&&input.name!=='usedSubjectColor')return;
+    if(input.name!=='basicSubjectColor'&&input.name!=='usedSubjectColor'&&input.name!=='savedSubjectColor')return;
     select(input.value);
     if(input.name==='usedSubjectColor')used.querySelector(':checked').focus();
   });
@@ -1901,6 +1922,27 @@ function bindSubjectPalette(form,subjects){
     e.preventDefault();updateSpectrum();
   });
   return function(){return editor.hidden||!edited?selected.value:readCode();};
+}
+function paletteColorForm(entry,pointer,trigger){
+  var body='<label class="fld"><span>색상 이름 (선택)</span><input name="colorName" maxlength="20" value="'+esc(entry&&entry.name)+'" placeholder="예: 민법 보라"></label>'+
+    subjectColorField(entry?entry.value:'','색상',false);
+  var readColor;
+  var form=openSheet(entry?'블록 색상 수정':'블록 색상 추가',body,function(fd){
+    var value=readColor(),color=blockColor(value),name=(fd.get('colorName')||'').trim();
+    if(value===null)return false;
+    if(!color)return formError('추가할 색상을 골라 주세요.');
+    if(name.length>20)return formError('색상 이름을 20자 이내로 입력해 주세요.');
+    if(S.blockPalette.some(function(item){
+      var saved=blockColor(item.value);
+      return (!entry||entry.id!==item.id)&&saved&&saved.swatch===color.swatch;
+    }))return formError('이미 팔레트에 있는 색상이에요.');
+    var current=entry?byId(S.blockPalette,entry.id):{id:uid()};
+    if(!current)return formError('수정할 색상을 찾을 수 없어요.');
+    current.value=value;current.name=name||color.swatch;
+    if(!entry)S.blockPalette.push(current);
+  },entry?function(){S.blockPalette=S.blockPalette.filter(function(item){return item.id!==entry.id;});}:null,null,
+  {pointer:pointer,trigger:trigger,removePrompt:'팔레트에서 이 색상을 삭제할까요?'});
+  readColor=bindSubjectPalette(form,[]);
 }
 function pickerField(label,type,name,value){
   return '<label class="fld"><span>'+label+'</span><span class="picker"><input type="'+type+'" name="'+name+'" value="'+esc(value)+'"></span></label>';
@@ -2046,7 +2088,7 @@ function todoComposer(item,ranged,assignment){
   ];
   if(assignment)options.unshift(assignmentDateOption(item));
   else if(!ranged)options.unshift({id:'date',label:'날짜',mark:'today',date:true,text:shortDate(item.date),body:pickerField('날짜','date','date',item.date)});
-  return composerFields('<input id="quickTodoTitle" name="title" maxlength="60" autocomplete="off" enterkeyhint="done" aria-label="계획 제목" placeholder="계획을 입력하세요">','생활 계획 설정',options,'계획 저장',ranged&&!assignment?scheduleDateChip(item):'');
+  return composerFields('<input id="quickTodoTitle" name="title" maxlength="60" autocomplete="off" enterkeyhint="done" aria-label="생활 계획 제목" placeholder="생활 계획을 입력하세요">','생활 계획 설정',options,'생활 계획 저장',ranged&&!assignment?scheduleDateChip(item):'');
 }
 function itemIconChoices(field,label,selected,defaultIcon){
   var choices=[defaultIcon].concat(Object.keys(ITEM_ICONS)).map(function(id){
@@ -2072,8 +2114,9 @@ function routineRepeatFields(item,editor,weekStart){
   }).join('')+'</div></div><label class="fld" id="repeatInterval"'+(interval?'':' hidden')+'><span>반복 간격 (일)</span><input type="number" name="interval" inputmode="numeric" min="1" max="3650" value="'+esc(item.interval||3)+'"></label>';
 }
 function blockColorName(value){
+  var saved=S.blockPalette.find(function(entry){return entry.value===value;});
   var preset=presetBlockColor(value);
-  return preset?preset.name:normalizeHexColor(value)?'현재 색상':'';
+  return saved?saved.name:preset?preset.name:normalizeHexColor(value)?'현재 색상':'';
 }
 function routineEditorRepeatLabel(item){
   return item.repeat==='interval'&&item.interval>1?item.interval+'일 간격':repeatLabel(item);
@@ -2096,7 +2139,7 @@ function itemEditor(item,isR,ranged,assignment){
     options=[reminder,iconOption,{id:'blockColor',label:'블록 색상',mark:'palette',text:blockColorName(item.color)||'색상',
       active:!!item.color,body:blockColorField(item.color)}];
   }
-  var input='<input name="title" maxlength="60" autocomplete="off" enterkeyhint="done" aria-label="'+(isR?'루틴 제목':'계획 제목')+'" value="'+esc(item.title)+'" placeholder="'+(isR?'루틴을 입력하세요':'계획을 입력하세요')+'">';
+  var input='<input name="title" maxlength="60" autocomplete="off" enterkeyhint="done" aria-label="'+(isR?'루틴 제목':'생활 계획 제목')+'" value="'+esc(item.title)+'" placeholder="'+(isR?'루틴을 입력하세요':'생활 계획을 입력하세요')+'">';
   var fixedRange=ranged&&!assignment;
   return composerEditor(fixedRange?scheduleDateChip(item,true):composerTool(dateOption),input,'저장')+
     composerPanels(fixedRange?options:[dateOption].concat(options))+
@@ -2113,7 +2156,7 @@ function itemForm(type,item,presentation){
     routineIconField(it.routineIcon)+routineRepeatFields(it,false)+pickerField('시작일','date','startDate',it.startDate)+
     '<details class="routine-reminder"><summary>알림 설정</summary>'+reminderFields(it,false,assignment)+'</details>';
   if(assignment)body+=assignmentFields(assignment);
-  openSheet((isR?'루틴·습관':assignment?'생활 계획':'계획')+(item?' 수정':' 추가'),body,function(fd){
+  openSheet((isR?'루틴·습관':'생활 계획')+(item?' 수정':' 추가'),body,function(fd){
     var title=fd.get('title').trim(),repeat=fd.get('repeat'),selected=fd.getAll('days').map(Number);
     if(!title)return formError('제목을 입력해 주세요.');
     var dates=assignment&&!isR&&assignmentDates(fd);
@@ -2851,15 +2894,18 @@ var A={
     if(d.kind==='plan')planForm(entry,{pointer:pointer,trigger:trigger});
     else itemForm(entry.type,entry,{pointer:pointer,trigger:trigger});
   },
-  add:function(){
-    if(ui.todayScope==='study'){planForm(null);return;}
-    var options=[
-      {action:'addTodo',mark:'task',title:'계획',description:'선택한 날짜에 한 번 하는 일정'},
+  add:function(d,pointer,trigger){
+    var choices=ui.todayScope==='study'?[
+      {action:'addPlan',mark:'subjects',title:'공부 계획',description:'과목과 진도 정하기'},
+      {action:'addReview',mark:'repeat',title:'복습',description:'공부한 내용을 등록해 복습 일정 만들기'}
+    ]:[
+      {action:'addTodo',mark:'task',title:'생활 계획',description:'선택한 날짜에 한 번 하는 일정'},
       {action:'addRoutine',mark:'repeat',title:'루틴·습관',description:'요일별 또는 일정한 간격으로 반복'}
-    ].map(function(option){
+    ];
+    var options=choices.map(function(option){
       return '<button type="button" data-a="'+option.action+'"><span class="section-mark">'+icon(option.mark)+'</span><span><b>'+option.title+'</b><small>'+option.description+'</small></span>'+icon('right')+'</button>';
     }).join('');
-    openSheet('무엇을 추가할까요?','<div class="menu">'+options+'</div>');
+    openSheet('무엇을 추가할까요?','<div class="menu">'+options+'</div>',null,null,null,{pointer:pointer,trigger:trigger});
   },
   addTodo:function(d,pointer,trigger){itemForm('todo',null,{composer:true,date:ui.date,pointer:pointer,trigger:trigger});},
   quickAddTodo:function(d,pointer,trigger){itemForm('todo',null,{composer:true,pointer:pointer,trigger:trigger});},
@@ -2945,6 +2991,11 @@ var A={
   editCategory:function(d){var c=byId(studyCategories(),d.id);if(c)categoryForm(c);},
   addDday:function(){ddayForm();},
   editDday:function(d){var x=byId(S.ddays,d.id);if(x)ddayForm(x);},
+  addPaletteColor:function(d,pointer,trigger){paletteColorForm(null,pointer,trigger);},
+  editPaletteColor:function(d,pointer,trigger){
+    var entry=byId(S.blockPalette,d.id);
+    if(entry)paletteColorForm(entry,pointer,trigger);
+  },
   openFocus:function(d,pointer,trigger){openFocusStopwatch(pointer,trigger);},
   planFocus:function(d,pointer,trigger){
     openFocusStopwatch(pointer,trigger);
