@@ -1243,7 +1243,9 @@ function blockPaletteSettings(){
       '<span class="color-swatch" aria-hidden="true"></span><span>'+esc(entry.name)+'</span></button>';
   }).join('');
   return settingsPanel('블록 색상','palette',options?'<div class="palette-settings-grid">'+options+'</div>':'<div class="setting-note">추가한 색상은 일정과 과목에서 고를 수 있어요.</div>',
-    '<button type="button" data-a="addPaletteColor" aria-label="블록 색상 추가" aria-haspopup="dialog">'+icon('plus')+'추가</button>');
+    '<span class="palette-settings-actions">'+
+      (S.blockPalette.length>1?'<button type="button" data-a="orderPalette" aria-label="블록 색상 순서 변경" aria-haspopup="dialog">순서</button>':'')+
+      '<button type="button" data-a="addPaletteColor" aria-label="블록 색상 추가" aria-haspopup="dialog">'+icon('plus')+'추가</button></span>');
 }
 function viewSettings(){
   var dds=S.ddays.slice().sort(function(a,b){return a.date<b.date?-1:1;}).map(function(x){return '<button class="hrow" data-a="editDday" data-id="'+esc(x.id)+'"><span class="l">'+esc(x.title)+'<small>'+esc(x.date)+'</small></span><span class="day-tag">'+ddayText(x.date)+'</span></button>';}).join('');
@@ -1967,6 +1969,23 @@ function paletteColorForm(entry,pointer,trigger){
   {pointer:pointer,trigger:trigger,removePrompt:'팔레트에서 이 색상을 삭제할까요?'});
   readColor=bindSubjectPalette(form,[]);
 }
+function paletteOrderSheet(pointer,trigger){
+  if(S.blockPalette.length<2)return;
+  var rows=S.blockPalette.map(function(entry,index){
+    var color=blockColor(entry.value),name=esc(entry.name);
+    return '<li class="palette-order-row" data-palette-id="'+esc(entry.id)+'"'+(color?' style="--swatch:'+color.swatch+';--block-fill:'+color.fill+'"':'')+'>'+
+      '<input type="hidden" name="paletteOrder" value="'+esc(entry.id)+'">'+
+      '<button type="button" class="palette-order-handle" aria-label="'+name+' 순서 변경" title="끌어서 이동">'+icon('grip')+'</button>'+
+      '<span class="color-swatch" aria-hidden="true"></span><span class="palette-order-name">'+name+'</span>'+
+      '<button type="button" data-a="stepPaletteOrder" data-direction="up" aria-label="'+name+' 위로 이동"'+(!index?' disabled':'')+'>'+icon('up')+'</button>'+
+      '<button type="button" data-a="stepPaletteOrder" data-direction="down" aria-label="'+name+' 아래로 이동"'+(index===S.blockPalette.length-1?' disabled':'')+'>'+icon('down')+'</button></li>';
+  }).join('');
+  var form=openSheet('블록 색상 순서 변경','<p class="note">손잡이를 끌거나 화살표로 옮길 수 있어요.</p><ol class="palette-order-list">'+rows+'</ol>'+
+    '<span class="visually-hidden palette-order-status" role="status"></span>',function(fd){
+    S.blockPalette=orderById(S.blockPalette,fd.getAll('paletteOrder'),function(entry){return entry.id;});
+  },null,null,{pointer:pointer,trigger:trigger,confirmLabel:'순서 저장'});
+  form.classList.add('palette-order-sheet');
+}
 function pickerField(label,type,name,value){
   return '<label class="fld"><span>'+label+'</span><span class="picker"><input type="'+type+'" name="'+name+'" value="'+esc(value)+'"></span></label>';
 }
@@ -2600,9 +2619,19 @@ function moveTodayTask(id,targetId,kind,date){
     handle.focus({preventScroll:true});return true;
   });
 }
-function orderTileId(tile){return tile.dataset.subjectId||tile.dataset.itemId;}
+function orderTileId(tile){return tile.dataset.subjectId||tile.dataset.itemId||tile.dataset.paletteId;}
 function moveOrderTile(tile,target){
-  if(tile.dataset.subjectId)moveSubject(orderTileId(tile),orderTileId(target));
+  if(tile.dataset.paletteId){
+    var list=tile.parentNode;
+    if(tile.compareDocumentPosition(target)&Node.DOCUMENT_POSITION_FOLLOWING)target.after(tile);else target.before(tile);
+    Array.prototype.forEach.call(list.children,function(row){
+      row.querySelector('[data-direction="up"]').disabled=!row.previousElementSibling;
+      row.querySelector('[data-direction="down"]').disabled=!row.nextElementSibling;
+    });
+    var position=Array.prototype.indexOf.call(list.children,tile)+1;
+    list.parentNode.querySelector('.palette-order-status').textContent=tile.querySelector('.palette-order-name').textContent+' '+position+'번째';
+    tile.querySelector('.palette-order-handle').focus({preventScroll:true});
+  }else if(tile.dataset.subjectId)moveSubject(orderTileId(tile),orderTileId(target));
   else moveTodayTask(orderTileId(tile),orderTileId(target),tile.dataset.kind,tile.dataset.date);
 }
 function orderMenu(trigger){
@@ -2618,9 +2647,10 @@ function orderMenu(trigger){
   openSheet(esc(title)+' 순서 변경','<div class="menu">'+choices+'</div>');
 }
 var subjectDrag=null,suppressSubjectClick=null;
+function orderScrollTop(drag){return drag.scroller?drag.scroller.scrollTop:window.scrollY;}
 function paintSubjectDrag(drag){
   var rect=drag.rects[drag.from],first=drag.rects[0],last=drag.rects[drag.rects.length-1];
-  var delta=drag.y+window.scrollY-drag.startY;
+  var delta=drag.y+orderScrollTop(drag)-drag.startY;
   var moved=Math.max(first.top-rect.top,Math.min(delta,last.bottom-rect.bottom));
   var center=(rect.top+rect.bottom)/2+moved,step=moved<0?-1:1,to=drag.from;
   for(var i=to+step;i>=0&&i<drag.rects.length;i+=step){
@@ -2640,9 +2670,12 @@ function startSubjectDrag(drag){
   drag.active=true;drag.list.classList.add('sorting');drag.tile.classList.add('dragging');
   function frame(){
     if(!drag.list.isConnected){endSubjectDrag(false);return;}
-    var bottom=window.innerHeight-95,top=54;
-    if(drag.y>bottom)window.scrollBy(0,Math.min(14,(drag.y-bottom)*.35));
-    else if(drag.y<top)window.scrollBy(0,-Math.min(14,(top-drag.y)*.35));
+    var bounds=drag.scroller&&drag.scroller.getBoundingClientRect();
+    var bottom=bounds?Math.min(window.innerHeight,bounds.bottom)-82:window.innerHeight-95;
+    var top=bounds?Math.max(0,bounds.top)+52:54;
+    var scrollTarget=drag.scroller||window;
+    if(drag.y>bottom)scrollTarget.scrollBy(0,Math.min(14,(drag.y-bottom)*.35));
+    else if(drag.y<top)scrollTarget.scrollBy(0,-Math.min(14,(top-drag.y)*.35));
     paintSubjectDrag(drag);
     drag.frame=requestAnimationFrame(frame);
   }
@@ -2659,14 +2692,18 @@ function endSubjectDrag(commit){
   if(commit&&drag.from!==drag.to)moveOrderTile(drag.tile,drag.rows[drag.to]);
 }
 document.addEventListener('pointerdown',function(e){
-  var handle=e.target.closest('.subject-handle,.task-handle');
-  if(!handle||!e.isPrimary||e.button!==0||topModal())return;
+  var handle=e.target.closest('.subject-handle,.task-handle,.palette-order-handle');
+  if(!handle||!e.isPrimary||e.button!==0)return;
+  var modal=topModal(),scroller=handle.closest('.palette-order-sheet');
+  if(modal&&(!scroller||!modal.contains(handle)))return;
   endSubjectDrag(false);suppressSubjectClick=null;
-  var tile=handle.closest('.subject-tile,.swipe-row'),list=tile.parentNode,rows=Array.prototype.slice.call(list.children);
-  var rects=rows.map(function(row){var r=row.getBoundingClientRect();return {top:r.top+window.scrollY,bottom:r.bottom+window.scrollY};});
+  var tile=handle.closest('.subject-tile,.swipe-row,.palette-order-row'),list=tile.parentNode,rows=Array.prototype.slice.call(list.children);
+  if(rows.length<2)return;
+  var scrollTop=scroller?scroller.scrollTop:window.scrollY;
+  var rects=rows.map(function(row){var r=row.getBoundingClientRect();return {top:r.top+scrollTop,bottom:r.bottom+scrollTop};});
   var from=rows.indexOf(tile),gap=rects[1].top-rects[0].bottom;
-  var drag={id:e.pointerId,tile:tile,list:list,rects:rects,rows:rows,from:from,to:from,
-    space:rects[from].bottom-rects[from].top+gap,y:e.clientY,startY:e.clientY+window.scrollY};
+  var drag={id:e.pointerId,tile:tile,list:list,scroller:scroller,rects:rects,rows:rows,from:from,to:from,
+    space:rects[from].bottom-rects[from].top+gap,y:e.clientY,startY:e.clientY+scrollTop};
   subjectDrag=drag;handle.setPointerCapture(e.pointerId);
   drag.timer=setTimeout(function(){startSubjectDrag(drag);},240);
 });
@@ -2674,7 +2711,7 @@ document.addEventListener('pointermove',function(e){
   var drag=subjectDrag;
   if(!drag||drag.id!==e.pointerId)return;
   drag.y=e.clientY;
-  if(!drag.active&&e.pointerType==='mouse'&&Math.abs(drag.y+window.scrollY-drag.startY)>6){
+  if(!drag.active&&e.pointerType==='mouse'&&Math.abs(drag.y+orderScrollTop(drag)-drag.startY)>6){
     clearTimeout(drag.timer);startSubjectDrag(drag);
   }
 });
@@ -3026,6 +3063,11 @@ var A={
   addDday:function(){ddayForm();},
   editDday:function(d){var x=byId(S.ddays,d.id);if(x)ddayForm(x);},
   addPaletteColor:function(d,pointer,trigger){paletteColorForm(null,pointer,trigger);},
+  orderPalette:function(d,pointer,trigger){paletteOrderSheet(pointer,trigger);},
+  stepPaletteOrder:function(d,pointer,trigger){
+    var tile=trigger.closest('.palette-order-row'),target=d.direction==='up'?tile.previousElementSibling:tile.nextElementSibling;
+    if(target)moveOrderTile(tile,target);
+  },
   editPaletteColor:function(d,pointer,trigger){
     var entry=byId(S.blockPalette,d.id);
     if(entry)paletteColorForm(entry,pointer,trigger);
@@ -3261,6 +3303,11 @@ document.addEventListener('keydown',function(e){
     e.preventDefault();
     setSwipeOpen(row,e.key==='ArrowLeft');
     row.querySelector(e.key==='ArrowLeft'?'.swipe-delete':'.row-body').focus({preventScroll:true});return;
+  }
+  var paletteGrip=modal&&e.target.closest('.palette-order-handle');
+  if(paletteGrip&&modal.contains(paletteGrip)&&(e.key==='ArrowUp'||e.key==='ArrowDown')){
+    e.preventDefault();
+    A.stepPaletteOrder({direction:e.key==='ArrowUp'?'up':'down'},false,paletteGrip);return;
   }
   if(!modal){
     var options=$('#calendarViewOptions');
