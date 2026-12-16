@@ -72,6 +72,7 @@ function planDates(p){var end=planEnd(p);return shortDate(p.date)+(end===p.date?
 function planOn(p,date){return p.date<=date&&date<=planEnd(p);}
 function firstWeekday(){return S.weekStart===1?1:0;}
 function weekdays(){var first=firstWeekday();return WD.map(function(_,i){return (first+i)%7;});}
+function firstDateOfWeek(date){return addDays(date,-((parseYmd(date).getDay()-firstWeekday()+7)%7));}
 function fmtDur(sec){sec=Math.floor(sec);var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60);if(h)return h+'시간 '+m+'분';if(m)return m+'분';return sec+'초';}
 function fmtClock(sec){sec=Math.floor(sec);return pad(Math.floor(sec/3600))+':'+pad(Math.floor(sec%3600/60))+':'+pad(sec%60);}
 function byId(arr,id){for(var i=0;i<arr.length;i++)if(arr[i].id===id)return arr[i];return null;}
@@ -476,7 +477,7 @@ function onUser(user){
         refreshPush();render();return;
       }
       var ru=d&&d.updatedAt||0, lu=S.updatedAt||0;
-      if(d&&d.json&&ru>lu){adopt(d.json);if($('#modal').hidden||$('#focusPanel'))render();}
+      if(d&&d.json&&ru>lu){adopt(d.json);if($('#modal').hidden||$('#focusPanel')||$('#reviewWeek'))render();}
       else if(ru<lu&&!fb.timer){pushNow();}
     },function(){if(fb.doc===ref){fb.error=true;render();}});
     if(!first)refreshPush();
@@ -910,6 +911,33 @@ function reviewSection(rows){
     '<button type="button" class="link tint" data-a="addReview" aria-label="복습 등록" aria-haspopup="dialog">'+icon('plus')+'등록</button></div>'+
     (rows.length?rows.map(reviewRow).join(''):'<div class="empty">이날 예정된 복습이 없어요.</div>')+'</section>';
 }
+function renderReviewWeek(view){
+  if(!view)return;
+  var selected=view.dataset.date,td=today(),first=firstDateOfWeek(selected),last=addDays(first,6);
+  var byDate=Object.create(null);
+  reviewRowsFor(first,last).forEach(function(row){
+    if(!byDate[row.date])byDate[row.date]=[];
+    byDate[row.date].push(row);
+  });
+  var days=weekdays().map(function(weekday,index){
+    var date=addDays(first,index),items=byDate[date]||[],current=date===selected;
+    var done=items.filter(function(item){return item.done;}).length;
+    var weekend=weekday===0?' sun':weekday===6?' sat':'';
+    var label=dateLabel(date)+(items.length?', 복습 '+items.length+'개':'');
+    return '<button type="button" class="day'+weekend+(current?' sel':'')+(date===td?' today':'')+'" data-a="selectReviewDay" data-date="'+date+'" aria-label="'+label+'" aria-pressed="'+current+'"'+(date===td?' aria-current="date"':'')+'>'+
+      WD[weekday]+'<b>'+parseYmd(date).getDate()+'</b><i class="'+(items.length?(done===items.length?'full':'some'):'')+'" aria-hidden="true"></i></button>';
+  }).join('');
+  var rows=byDate[selected]||[],done=rows.filter(function(row){return row.done;}).length;
+  view.innerHTML='<div class="review-week-toolbar">'+
+    '<button type="button" data-a="selectReviewDay" data-week-nav="previous" data-date="'+addDays(selected,-7)+'" aria-label="이전 주">'+icon('left')+'</button>'+
+    '<strong>'+shortDate(first)+' ~ '+shortDate(last)+'</strong>'+
+    '<button type="button" data-a="selectReviewDay" data-week-nav="next" data-date="'+addDays(selected,7)+'" aria-label="다음 주">'+icon('right')+'</button></div>'+
+    '<div class="week review-week-days" role="group" aria-label="복습 날짜 선택">'+days+'</div>'+
+    '<section class="review-week-agenda" aria-labelledby="reviewWeekDate"><div class="review-week-date">'+
+      '<h4 id="reviewWeekDate">'+dateLabel(selected)+'</h4>'+(rows.length?'<span>'+done+' / '+rows.length+' 완료</span>':'')+
+      (selected===td?'':'<button type="button" class="link" data-a="selectReviewDay" data-date="'+td+'">오늘로</button>')+'</div>'+
+    (rows.length?rows.map(reviewRow).join(''):'<div class="empty">이날 예정된 복습이 없어요.</div>')+'</section>';
+}
 function noticeEntry(){
   var latest=management.notices[0];
   if(!latest)return '';
@@ -959,7 +987,7 @@ function viewToday(){
   var date=ui.date,td=today(),t=tasksFor(date);
   var study=ui.todayScope==='study';
   var r=taskRate(t,ui.todayScope);
-  var start=addDays(date,-((parseYmd(date).getDay()-firstWeekday()+7)%7)),wk='';
+  var start=firstDateOfWeek(date),wk='';
   for(var i=0;i<7;i++){
     var d=addDays(start,i),day=parseYmd(d),rr=taskRate(tasksFor(d),ui.todayScope);
     var weekday=day.getDay(),weekend=weekday===0?' sun':weekday===6?' sat':'';
@@ -1189,7 +1217,7 @@ function viewStats(){
   return '<div class="head"><h1 class="tab-title">통계</h1>'+
     '<button type="button" class="stats-focus" data-a="openFocus" aria-haspopup="dialog" title="집중 스톱워치 열기">'+icon('stopwatch')+
       '<span class="stats-focus-copy"><span>오늘 집중</span><strong id="stats-focus-time" data-date="'+td+'" data-recorded="'+focused+'">'+focusTimeLabel(td,focused)+'</strong></span></button></div>'+
-    '<button type="button" class="card stats-reviews" data-a="openReviews" data-from="stats" aria-haspopup="dialog">'+
+    '<button type="button" class="card stats-reviews" data-a="openReviewWeek" aria-haspopup="dialog">'+
       '<span class="section-mark">'+icon('repeat')+'</span><strong>복습 모아보기</strong>'+icon('right')+'</button>'+
     panel((m+1)+'월 달성 현황','<div class="cal">'+cal+'</div>')+
     panel('루틴 연속 달성',rout?'<div class="streak-grid">'+rout+'</div>':'<div class="empty">등록된 루틴이 없습니다.</div>');
@@ -1332,7 +1360,7 @@ function render(){
       tb.style.setProperty('--active-tab',i);
     }else b.removeAttribute('aria-current');
   });
-  renderTimer();renderDay();renderFocusPanel();showOpeningNotice();
+  renderTimer();renderDay();renderFocusPanel();renderReviewWeek($('#reviewWeek'));showOpeningNotice();
 }
 var screenMotion;
 function renderScreen(pointer){
@@ -2834,15 +2862,26 @@ var A={
         '<span class="l">'+esc(review.title)+'<small>'+dateLabel(review.studyDate)+' 공부</small></span>'+
         '<span class="r">'+review.done.length+'/'+REVIEW_DAYS.length+' 완료</span>'+icon('right')+'</button>';
     }).join('');
-    openSheet(d.from==='stats'?'복습 모아보기':'복습 목록',rows||'<div class="empty">등록한 복습 기록이 없어요.</div>',null,null,null,{pointer:pointer,trigger:trigger});
+    openSheet('복습 목록',rows||'<div class="empty">등록한 복습 기록이 없어요.</div>',null,null,null,{pointer:pointer,trigger:trigger});
+  },
+  openReviewWeek:function(d,pointer,trigger){
+    var form=openSheet('복습 모아보기','<div id="reviewWeek" data-date="'+today()+'"></div>',null,null,null,{pointer:pointer,trigger:trigger});
+    renderReviewWeek(form.querySelector('#reviewWeek'));
+  },
+  selectReviewDay:function(d,pointer,trigger){
+    var view=trigger.closest('#reviewWeek'),nav=d.weekNav;
+    view.dataset.date=d.date;
+    renderReviewWeek(view);
+    view.querySelector(nav?'[data-week-nav="'+nav+'"]':'.day[aria-pressed="true"]').focus({preventScroll:true});
   },
   toggleReview:function(d,pointer,trigger){
     var review=byId(S.reviews,d.id),round=Number(d.round);
     if(!review||reviewDates(review.studyDate)[round-1]!==d.date)return;
-    var index=review.done.indexOf(round),inDay=!!trigger.closest('#day-modal');
+    var index=review.done.indexOf(round),view=trigger.closest('#reviewWeek,#day-modal')||$('#app');
     if(index<0)review.done.push(round);else review.done.splice(index,1);
-    save();render();
-    var buttons=$(inDay?'#day-modal':'#app').querySelectorAll('[data-a="toggleReview"]');
+    save();
+    if(view.id==='reviewWeek')renderReviewWeek(view);else render();
+    var buttons=view.querySelectorAll('[data-a="toggleReview"]');
     var button=Array.prototype.find.call(buttons,function(item){return item.dataset.id===d.id&&item.dataset.round===d.round;});
     if(!button)return;
     button.focus({preventScroll:true});

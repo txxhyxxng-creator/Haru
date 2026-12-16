@@ -761,6 +761,15 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .stats-reviews { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; text-align: start; }
 .stats-reviews strong { flex: 1; }
 .stats-reviews > svg { flex: none; width: 16px; height: 16px; color: var(--sub); }
+.review-week-toolbar { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 4px; text-align: center; }
+.review-week-toolbar strong { color: var(--sub); font-size: .875rem; }
+.review-week-toolbar button { display: grid; place-items: center; min-height: 44px; border-radius: 12px; color: var(--accent-ink); }
+.review-week-toolbar svg { width: 17px; height: 17px; }
+.week.review-week-days { --today-ink: var(--accent-ink); --today-ring: var(--accent); --today-line: var(--line); --today-track: var(--accent); min-height: 0; background: var(--canvas); }
+.review-week-date { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 10px; }
+.review-week-date h4 { margin: 0; }
+.review-week-date > span { color: var(--sub); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.review-week-date .link { margin-inline-start: auto; padding-inline: 4px; }
 .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; max-width: 420px; }
 .cal span { aspect-ratio: 1; display: grid; place-items: center; border-radius: 8px; color: var(--sub); font-size: .875rem; }
 .cal .w { aspect-ratio: auto; padding: 4px 0; }
