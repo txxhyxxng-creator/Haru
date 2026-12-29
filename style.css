@@ -813,12 +813,18 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .timetable-days .days { gap: 4px; }
 .timetable-days .daychk { position: relative; min-width: 0; }
 .timetable-days .daychk input { inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; }
-.timetable-times { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 7px; }
-.timetable-times .fld { min-width: 0; }
-.timetable-times .fld > .picker { min-width: 0; overflow: hidden; padding-inline: 6px; }
+.timetable-times { --time-field-height: 48px; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 7px; margin-block: 13px; }
+.timetable-times .fld { min-width: 0; margin: 0; }
+.timetable-times .fld > .picker { position: relative; display: grid; align-items: center; min-width: 0; height: var(--time-field-height); overflow: hidden; padding-inline: 6px; }
 .timetable-times input[type="time"] { -webkit-appearance: none; appearance: none; text-align: center; }
 .timetable-times input::-webkit-date-and-time-value { min-width: 0; margin: 0; text-align: center; }
-.timetable-times > span { margin-bottom: 17px; color: var(--sub); }
+.timetable-times > span { display: grid; place-items: center; height: var(--time-field-height); color: var(--sub); line-height: 1; }
+.timetable-time-value { display: none; }
+/* Keep the system picker tappable while centering the value independently of iOS input rendering. */
+@supports (-webkit-touch-callout: none) {
+  .timetable-times input[type="time"] { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
+  .timetable-time-value { display: block; pointer-events: none; text-align: center; white-space: nowrap; }
+}
 .timetable-colors { padding: 0 9px; border: 1px solid var(--line); border-radius: 13px; }
 .timetable-colors > summary { display: flex; align-items: center; gap: 6px; min-height: 44px; list-style: none; color: var(--sub); font-size: .875rem; font-weight: 650; cursor: pointer; }
 .timetable-colors > summary::-webkit-details-marker { display: none; }

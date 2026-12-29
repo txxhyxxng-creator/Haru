@@ -1199,6 +1199,15 @@ function timetableTimeRange(start,end){
 }
 function timetableMinutes(time){return Number(time.slice(0,2))*60+Number(time.slice(3));}
 function timetableClock(minutes){return pad(Math.floor(minutes/60))+':'+pad(minutes%60);}
+function timetableTimeLabel(time){
+  if(!time)return '시간 선택';
+  var hour=Number(time.slice(0,2));
+  return (hour<12?'오전 ':'오후 ')+(hour%12||12)+time.slice(2);
+}
+function timetableTimeField(label,name,time){
+  return '<label class="fld"><span>'+label+'</span><span class="picker"><input type="time" name="'+name+'" value="'+esc(time)+'" required>'+
+    '<span class="timetable-time-value" aria-hidden="true">'+timetableTimeLabel(time)+'</span></span></label>';
+}
 function viewTimetable(currentDay){
   var first=8,last=19;
   var slots=WD.map(function(){return [];});
@@ -1238,10 +1247,10 @@ function timetableForm(entry,pointer,trigger){
   }).join('');
   var body='<label class="fld"><span>제목</span><input name="title" type="text" maxlength="80" placeholder="예: 인강 듣기" value="'+esc(entry.title)+'" required></label>'+
     '<fieldset class="fld timetable-days"><legend>요일</legend><div class="days">'+days+'</div></fieldset>'+
-    '<div class="timetable-times">'+pickerField('시작 시간','time','start',entry.start,true)+
-    '<span aria-hidden="true">–</span>'+pickerField('종료 시간','time','end',entry.end,true)+'</div>'+
+    '<div class="timetable-times">'+timetableTimeField('시작 시간','start',entry.start)+
+    '<span aria-hidden="true">–</span>'+timetableTimeField('종료 시간','end',entry.end)+'</div>'+
     '<details class="timetable-colors"><summary>'+icon('palette')+'블록 색상'+icon('down')+'</summary>'+blockColorField(entry.color)+'</details>';
-  openSheet(entry.id?'시간표 수정':'시간표 추가',body,function(fd){
+  var form=openSheet(entry.id?'시간표 수정':'시간표 추가',body,function(fd){
     var title=fd.get('title').trim(),day=Number(fd.get('day')),start=fd.get('start'),end=fd.get('end');
     if(!title||title.length>80)return formError('제목을 1~80자로 입력해 주세요.');
     if(!fd.has('day')||!Number.isInteger(day)||day<0||day>6)return formError('요일을 선택해 주세요.');
@@ -1257,6 +1266,12 @@ function timetableForm(entry,pointer,trigger){
   },entry.id?function(){
     S.timetable=S.timetable.filter(function(slot){return slot.id!==entry.id;});
   }:null,null,{pointer:pointer,trigger:trigger,viewportSheet:true,removePrompt:'이 시간표를 삭제할까요?'});
+  function updateTimeValue(event){
+    if(!event.target.matches('.timetable-times input[type="time"]'))return;
+    event.target.nextElementSibling.textContent=timetableTimeLabel(event.target.value);
+  }
+  form.addEventListener('input',updateTimeValue);
+  form.addEventListener('change',updateTimeValue);
 }
 function viewStats(){
   var td=today();
@@ -2050,8 +2065,8 @@ function paletteOrderSheet(pointer,trigger){
   },null,null,{pointer:pointer,trigger:trigger,confirmLabel:'순서 저장'});
   form.classList.add('palette-order-sheet');
 }
-function pickerField(label,type,name,value,required){
-  return '<label class="fld"><span>'+label+'</span><span class="picker"><input type="'+type+'" name="'+name+'" value="'+esc(value)+'"'+(required?' required':'')+'></span></label>';
+function pickerField(label,type,name,value){
+  return '<label class="fld"><span>'+label+'</span><span class="picker"><input type="'+type+'" name="'+name+'" value="'+esc(value)+'"></span></label>';
 }
 function reminderHint(){
   if(alimtalkPhone.available)return '<div class="note">'+
