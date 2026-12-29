@@ -20,8 +20,8 @@ const basicUnits = new Map([['lecture', '인터넷 강의'], ['page', '페이지
 const studyRecordKinds = ['category', 'subject', 'unit'];
 const icons = ['walk', 'dumbbell', 'drop', 'pill', 'subjects', 'sun', 'moon', 'leaf', 'broom', 'meal', 'clock'];
 const colors = ['blue', 'sky', 'mint', 'violet', 'pink', 'peach', 'yellow'];
-const stateLists = ['categories', 'subjects', 'customUnits', 'items', 'plans', 'reviews', 'timetable', 'blockPalette', 'sessions', 'ddays'];
-const memberFields = [...stateLists, 'done', 'timer', 'weekStart', 'calendarView', 'taskOrder', 'routineOrder', 'subjectOrder'];
+const stateLists = ['categories', 'subjects', 'customUnits', 'items', 'plans', 'reviews', 'timetable', 'blockPalette'];
+const memberFields = [...stateLists, 'done', 'weekStart', 'calendarView', 'calendarLayout', 'taskOrder', 'routineOrder', 'subjectOrder'];
 const memberViewMs = 30 * 60 * 1000;
 
 class HttpsError extends Error {
@@ -379,10 +379,9 @@ function safeMemberField(field, value) {
   }
   if (stateLists.includes(field)) return Array.isArray(value) && value.every(entry => entry && typeof entry.id === 'string');
   if (field === 'routineOrder' || field === 'subjectOrder') return Array.isArray(value) && value.every(id => typeof id === 'string');
-  if (field === 'timer') return value === null || (object && Number.isFinite(value.start) &&
-    (typeof value.subjectId === 'string' || (value.kind === 'focus' && value.subjectId === null)));
   if (field === 'weekStart') return value === 0 || value === 1;
   if (field === 'calendarView') return ['all', 'study', 'life'].includes(value);
+  if (field === 'calendarLayout') return value === 'week' || value === 'month';
   return object;
 }
 async function openMemberView(db, member, actor, now) {

@@ -2,11 +2,11 @@
   'use strict';
 
   var workspace;
-  var labels = { plan: '학습 계획', todo: '생활 계획', routine: '루틴', notice: '공지', category: '학습 카테고리', subject: '과목', memberView: '회원 화면' };
+  var labels = { plan: '공부 계획', todo: '생활 계획', routine: '루틴', notice: '공지', category: '학습 카테고리', subject: '과목', memberView: '회원 화면' };
   var scheduleMarks = { plan: 'subjects', todo: 'task', routine: 'repeat' };
   var operations = { create: '추가', edit: '수정', remove: '삭제', save: '게시', unpublish: '게시 내림', open: '열기', close: '종료', complete: '완료 변경' };
-  var fieldLabels = { categories: '카테고리', subjects: '과목', customUnits: '진도 단위', items: '생활 계획·루틴', plans: '학습 계획',
-    sessions: '공부 기록', ddays: 'D-day', done: '완료 기록', timer: '타이머', weekStart: '주 시작 요일', calendarView: '캘린더 보기',
+  var fieldLabels = { categories: '카테고리', subjects: '과목', customUnits: '진도 단위', items: '생활 계획·루틴', plans: '공부 계획',
+    done: '완료 체크', weekStart: '한 주의 시작', calendarView: '캘린더 범위', calendarLayout: '주간·월간 보기',
     taskOrder: '계획 순서', routineOrder: '루틴 순서', subjectOrder: '과목 순서', timetable: '주간 시간표' };
   var photoLimit = 3;
   var photoBytes = 450 * 1024;
@@ -234,7 +234,7 @@
       var origin = element.getBoundingClientRect();
       selectCalendarDate(date);
       calendarUI.openDay(date, pointer, origin, {
-        actions: action('dayAdd', '생활 계획 추가', 'todo', 'btn primary', 'plus') + action('dayAdd', '학습 계획 추가', 'plan', 'btn', 'subjects'),
+        actions: action('dayAdd', '생활 계획 추가', 'todo', 'btn primary', 'plus') + action('dayAdd', '공부 계획 추가', 'plan', 'btn', 'subjects'),
         content: function (day) {
           var calendar = state.calendar, entries = entriesOn(calendar, day);
           return { entries: entries.length ? daySchedule(calendar, day, entries, true) : '',
@@ -272,7 +272,7 @@
       if (!record && kind === 'plan' && !calendar.subjects.length) {
         var empty = '<div class="admin-study-prompt"><p>이 회원의 과목을 먼저 등록해 주세요.</p>' +
           action('memberView', '학습 카테고리 열기', 'study', 'btn', 'layers') + '</div>';
-        var form = calendarUI.openSheet('학습 계획 추가', empty, null, null, null, { calendar: true, pointer: pointer, trigger: element });
+        var form = calendarUI.openSheet('공부 계획 추가', empty, null, null, null, { calendar: true, pointer: pointer, trigger: element });
         form.querySelector('[data-admin]').addEventListener('click', function () {
           calendarUI.closeSheet();
           calendarUI.closeDay();

@@ -31,13 +31,15 @@ function defaultBlockPalette(){
 }
 function defaultState(){return {v:1,updatedAt:0,
   categories:[{id:'c1',name:'공부',scope:'study'}],
-  items:[],done:{},subjects:[],plans:[],reviews:[],timetable:[],blockPalette:defaultBlockPalette(),customUnits:[],sessions:[],ddays:[],timer:null,weekStart:0,calendarView:'all',taskOrder:{},routineOrder:[]};}
+  items:[],done:{},subjects:[],plans:[],reviews:[],timetable:[],blockPalette:defaultBlockPalette(),customUnits:[],weekStart:0,calendarView:'all',calendarLayout:'week',taskOrder:{},routineOrder:[]};}
 function normalize(o){var d=defaultState();if(!o||typeof o!=='object'||Array.isArray(o))return d;
   if(!byId(CALENDAR_VIEWS,o.calendarView))o.calendarView=o.showCalendarLife===false?'study':'all';
   Object.keys(d).forEach(function(k){
     if(Array.isArray(d[k])&&!Array.isArray(o[k]))o[k]=d[k];
-    if(o[k]===undefined||o[k]===null&&k!=='timer')o[k]=d[k];
+    if(o[k]===undefined||o[k]===null)o[k]=d[k];
   });
+  if(o.calendarLayout!=='month')o.calendarLayout='week';
+  delete o.ddays;delete o.sessions;delete o.timer;
   if(!Array.isArray(o.categories)||!o.categories.length)o.categories=d.categories;
   if(typeof o.done!=='object'||Array.isArray(o.done))o.done={};
   if(typeof o.taskOrder!=='object'||Array.isArray(o.taskOrder))o.taskOrder={};
@@ -46,7 +48,16 @@ function normalize(o){var d=defaultState();if(!o||typeof o!=='object'||Array.isA
       Number.isInteger(entry.day)&&entry.day>=0&&entry.day<=6&&timetableTimeRange(entry.start,entry.end);
   });
   return o;}
-function loadLocal(){try{return normalize(JSON.parse(localStorage.getItem(LS_KEY)));}catch(e){return defaultState();}}
+function loadLocal(){
+  var stored;
+  try{
+    stored=JSON.parse(localStorage.getItem(LS_KEY));
+  }catch(e){return defaultState();}
+  var legacy=stored&&['ddays','sessions','timer'].some(function(key){return Object.prototype.hasOwnProperty.call(stored,key);});
+  var state=normalize(stored);
+  if(legacy)try{localStorage.setItem(LS_KEY,JSON.stringify(state));}catch(e){}
+  return state;
+}
 var memberViewUid=location.pathname==='/admin'?new URLSearchParams(location.search).get('member'):'';
 var memberView=null,memberViewError='',memberViewTimeout=null;
 var alimtalkPhone={available:false,number:'',requiredFrom:'',loading:false};
@@ -77,8 +88,6 @@ function planOn(p,date){return p.date<=date&&date<=planEnd(p);}
 function firstWeekday(){return S.weekStart===1?1:0;}
 function weekdays(){var first=firstWeekday();return WD.map(function(_,i){return (first+i)%7;});}
 function firstDateOfWeek(date){return addDays(date,-((parseYmd(date).getDay()-firstWeekday()+7)%7));}
-function fmtDur(sec){sec=Math.floor(sec);var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60);if(h)return h+'시간 '+m+'분';if(m)return m+'분';return sec+'초';}
-function fmtClock(sec){sec=Math.floor(sec);return pad(Math.floor(sec/3600))+':'+pad(Math.floor(sec%3600/60))+':'+pad(sec%60);}
 function byId(arr,id){for(var i=0;i<arr.length;i++)if(arr[i].id===id)return arr[i];return null;}
 var catalogCache;
 function studyCatalog(){
@@ -94,7 +103,6 @@ function cat(id){
   return byId(studyCategories(),id)||studyCatalog().archivedCategories.get(id)||studyCategories()[0]||{id:'c1',name:'공부'};
 }
 function editableStudy(entry){return entry&&(!entry.managed||entry.editable||!!memberView);}
-function subjectName(s){return cat(s.categoryId).name+' · '+s.name;}
 function presetBlockColor(key){
   return Object.prototype.hasOwnProperty.call(BLOCK_COLORS,key)?BLOCK_COLORS[key]:null;
 }
@@ -128,7 +136,7 @@ var icons={
   today:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4m-14 3h18m-13 5 2 2 5-5"/>',
   calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4m-14 3h18m-13 4h1m4 0h1m4 0h1m-11 3h1m4 0h1"/>',
   subjects:'<path d="M4 20V6a2 2 0 0 1 2-2h13v17H7a3 3 0 0 1 0-6h12M8 8h7m-7 3h5"/>',
-  stats:'<path d="M4 4v16h16M8 15v-3m5 3V8m5 7V5"/>',
+  timetable:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18m-12 0v11m6-11v11M6 13h1m4 3h2m4-4h2"/>',
   settings:'<path d="M4 6h4m4 0h8M4 12h9m4 0h3M4 18h3m4 0h9"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
   task:'<rect x="5" y="5" width="14" height="14" rx="4"/><path d="m9 12 2 2 4-4"/>',
   repeat:'<path d="M4 10V8a3 3 0 0 1 3-3h12m-3-3 3 3-3 3m4 6v2a3 3 0 0 1-3 3H5m3-3-3 3 3 3"/>',
@@ -481,7 +489,7 @@ function onUser(user){
         refreshPush();render();return;
       }
       var ru=d&&d.updatedAt||0, lu=S.updatedAt||0;
-      if(d&&d.json&&ru>lu){adopt(d.json);if($('#modal').hidden||$('#focusPanel')||$('#reviewWeek'))render();}
+      if(d&&d.json&&ru>lu){adopt(d.json);if($('#modal').hidden||$('#reviewWeek'))render();}
       else if(ru<lu&&!fb.timer){pushNow();}
     },function(){if(fb.doc===ref){fb.error=true;render();}});
     if(!first)refreshPush();
@@ -762,32 +770,10 @@ function orderedDayRows(rows,kind,date){
   var order=kind==='routine'?S.routineOrder:(S.taskOrder[date]||{})[kind];
   return orderById(rows,order,function(row){return row.ref.id;});
 }
-function streak(it){
-  var d=today(),n=0,interval=it.repeat==='interval'?it.interval:0;
-  if(interval>0&&d>=it.startDate){
-    d=addDays(d,-(diffDays(d,it.startDate)%interval));
-    if(d===today()&&!isDone(it,d))d=addDays(d,-interval);
-    while(d>=it.startDate&&isDone(it,d)){n++;d=addDays(d,-interval);}
-    return n;
-  }
-  if(!it.days||!it.days.length)return 0;
-  if(isSched(it,d)&&!isDone(it,d))d=addDays(d,-1);
-  while(d>=it.startDate){
-    if(isSched(it,d)){if(isDone(it,d))n++;else break;}
-    d=addDays(d,-1);
-  }
-  return n;
-}
 function repeatLabel(it){
   if(it.repeat==='interval')return it.interval===1?'매일':it.interval+'일에 한 번';
   var days=it.days||[];
   return days.length===7?'매일':weekdays().filter(function(d){return days.indexOf(d)>=0;}).map(function(d){return WD[d];}).join('·');
-}
-function dailyRoutine(it){return it.repeat==='interval'?it.interval===1:!!(it.days&&it.days.length===7);}
-function routineRate(it,days){
-  var d=today(),sch=0,dn=0;
-  for(var i=0;i<days;i++){if(d<it.startDate)break;if(isSched(it,d)){sch++;if(isDone(it,d))dn++;}d=addDays(d,-1);}
-  return sch?Math.round(dn/sch*100):null;
 }
 function unitInfo(id,custom){return UNITS[id]||LEGACY_UNITS[id]||byId(custom||customUnits(),id);}
 function currentPlanUnit(id,custom){return UNITS[id]||byId(custom||customUnits(),id)?id:'lecture';}
@@ -828,33 +814,6 @@ function subjProgress(s){
   }
   return res;
 }
-function studySec(filter){var t=0;S.sessions.forEach(function(x){if(filter(x))t+=x.sec;});return t;}
-function isFocusTimer(){return !!(S.timer&&S.timer.kind==='focus');}
-function focusPaused(){return isFocusTimer()&&S.timer.runningSince===null;}
-function todayFocusSec(){var date=today();return studySec(function(x){return x.kind==='focus'&&x.date===date;});}
-function focusTimeLabel(date,recorded){
-  var active=isFocusTimer()&&ymd(new Date(S.timer.start))===date?timerElapsed():0;
-  return fmtDur(recorded+active);
-}
-function timerElapsed(){
-  var timer=S.timer;
-  if(!timer)return 0;
-  if(!isFocusTimer())return Math.max(0,Date.now()-timer.start)/1000;
-  var running=timer.runningSince===null?0:Math.max(0,Date.now()-(timer.runningSince||timer.start));
-  return ((timer.elapsedMs||0)+running)/1000;
-}
-function stopTimer(){
-  if(!S.timer)return;
-  var sec=Math.floor(timerElapsed());
-  if(sec>=1){
-    var session={id:uid(),subjectId:S.timer.subjectId,date:ymd(new Date(S.timer.start)),sec:sec};
-    if(isFocusTimer())session.kind='focus';
-    S.sessions.push(session);
-  }
-  S.timer=null;
-}
-function ddayText(date){var n=diffDays(date,today());return n>0?'D-'+n:(n===0?'D-DAY':'D+'+(-n));}
-
 /* ---------- views ---------- */
 function rowHtml(x,opt){
   opt=opt||{};
@@ -875,16 +834,10 @@ function rowHtml(x,opt){
       mark=itemIconId(x.ref.todoIcon);
       if(planEnd(x.ref)!==x.ref.date)meta.push(planDates(x.ref));
     }
-    if(x.kind==='routine'){
-      mark=itemIconId(x.ref.routineIcon);
-      var st=streak(x.ref);meta.push(repeatLabel(x.ref));
-      if(st>0)meta.push(st+(dailyRoutine(x.ref)?'일':'회')+' 연속');
-    }
+    if(x.kind==='routine'){mark=itemIconId(x.ref.routineIcon);meta.push(repeatLabel(x.ref));}
   }
   if(x.ref.managed)meta.push(x.ref.origin==='admin'?'관리자 배정':'관리자 수정');
   var id=esc(x.ref.id),kind=x.kind,editable=canEditSchedule(x.ref);
-  var focusActive=isFocusTimer(),focusLabel=focusActive?'집중 스톱워치 열기':'집중 스톱워치 시작';
-  var focusButton=kind==='plan'&&!opt.noPlay?'<button type="button" class="play" data-a="planFocus" data-id="'+id+'" aria-label="'+focusLabel+'" title="'+focusLabel+'" aria-haspopup="dialog">'+icon(focusActive?'stopwatch':'play')+'</button>':'';
   var rowIcon=mark?'<span class="item-row-icon" aria-hidden="true">'+icon(mark)+'</span>':'';
   return '<div class="swipe-row" data-item-id="'+id+'" data-kind="'+kind+'"'+(opt.date?' data-date="'+esc(opt.date)+'"':'')+'>'+
     '<div '+blockAttrs('row swipe-face'+(x.done?' done':''),color)+'>'+
@@ -894,12 +847,13 @@ function rowHtml(x,opt){
       '<span class="row-title">'+rowIcon+esc(title)+'</span>'+
       (meta.length||x.ref.remindAt?'<span class="row-sub">'+esc(meta.join(' · '))+(x.ref.remindAt?' <span class="reminder">'+icon('bell')+' '+esc(x.ref.remindAt)+'</span>':'')+'</span>':'')+
     (editable?'</button>':'</div>')+
-    focusButton+
     (editable&&kind==='plan'&&opt.menu?'<button class="plan-more" data-a="planMenu" data-id="'+id+'" aria-label="'+esc(title)+' 더보기" aria-haspopup="dialog">'+icon('more')+'</button>':'')+
     '</div>'+(editable?'<button type="button" class="swipe-delete" data-a="deleteEntry" data-kind="'+kind+'" data-id="'+id+'" tabindex="-1" aria-hidden="true" aria-label="'+esc(title)+' 삭제">'+icon('trash')+'<span>삭제</span></button>':'')+'</div>';
 }
-function section(title,list,emptyMsg,addAct,mark){
-  return '<section class="checklist" data-list="'+mark+'"><h2><span class="section-mark">'+icon(mark)+'</span>'+title+'<span class="count">'+list.length+'</span><button aria-label="'+title+' 추가" data-a="'+addAct+'">'+icon('plus')+'추가</button></h2>'+
+function section(title,list,emptyMsg,mark){
+  var done=list.filter(function(row){return row.done;}).length;
+  return '<section class="checklist" data-list="'+mark+'"><h2><span class="section-mark">'+icon(mark)+'</span>'+title+
+    (list.length?'<span class="count" aria-label="'+list.length+'개 중 '+done+'개 완료">'+done+'/'+list.length+'</span>':'')+'</h2>'+
     (list.length?'<div class="today-item-list">'+orderedDayRows(list,list[0].kind,ui.date).map(function(x){return rowHtml(x,{date:ui.date,sort:list.length>1});}).join('')+'</div>':'<div class="empty">'+emptyMsg+'</div>')+'</section>';
 }
 function reviewRow(row){
@@ -914,8 +868,7 @@ function reviewSection(rows){
   return '<section class="checklist review-checklist" aria-labelledby="reviewHeading"><div class="group-head">'+
     '<h2 id="reviewHeading"><span class="section-mark">'+icon('repeat')+'</span>복습'+
       (rows.length?'<span class="count" aria-label="'+rows.length+'개 중 '+done+'개 완료">'+done+'/'+rows.length+'</span>':'')+'</h2>'+
-    (S.reviews.length?'<button type="button" class="link" data-a="openReviews" aria-label="복습 목록" aria-haspopup="dialog">목록</button>':'')+
-    '<button type="button" class="link tint" data-a="addReview" aria-label="복습 등록" aria-haspopup="dialog">'+icon('plus')+'등록</button></div>'+
+    '</div>'+
     (rows.length?rows.map(reviewRow).join(''):'<div class="empty">이날 예정된 복습이 없어요.</div>')+'</section>';
 }
 function renderReviewWeek(view){
@@ -941,9 +894,10 @@ function renderReviewWeek(view){
     '<button type="button" data-a="selectReviewDay" data-week-nav="next" data-date="'+addDays(selected,7)+'" aria-label="다음 주">'+icon('right')+'</button></div>'+
     '<div class="week review-week-days" role="group" aria-label="복습 날짜 선택">'+days+'</div>'+
     '<section class="review-week-agenda" aria-labelledby="reviewWeekDate"><div class="review-week-date">'+
-      '<h4 id="reviewWeekDate">'+dateLabel(selected)+'</h4>'+(rows.length?'<span>'+done+' / '+rows.length+' 완료</span>':'')+
+    '<h4 id="reviewWeekDate">'+dateLabel(selected)+'</h4>'+(rows.length?'<span>'+done+' / '+rows.length+' 완료</span>':'')+
       (selected===td?'':'<button type="button" class="link" data-a="selectReviewDay" data-date="'+td+'">오늘로</button>')+'</div>'+
-    (rows.length?rows.map(reviewRow).join(''):'<div class="empty">이날 예정된 복습이 없어요.</div>')+'</section>';
+    (rows.length?rows.map(reviewRow).join(''):'<div class="empty">이날 예정된 복습이 없어요.</div>')+'</section>'+
+    (S.reviews.length?'<button type="button" class="link review-list-link" data-a="openReviews" aria-haspopup="dialog">'+icon('layers')+'등록한 복습</button>':'');
 }
 function noticeEntry(){
   var latest=management.notices[0];
@@ -993,34 +947,24 @@ function showOpeningNotice(){
 function viewToday(){
   var date=ui.date,td=today(),t=tasksFor(date);
   var study=ui.todayScope==='study';
-  var r=taskRate(t,ui.todayScope);
   var start=firstDateOfWeek(date),wk='';
   for(var i=0;i<7;i++){
     var d=addDays(start,i),day=parseYmd(d),rr=taskRate(tasksFor(d),ui.todayScope);
     var weekday=day.getDay(),weekend=weekday===0?' sun':weekday===6?' sat':'';
     wk+='<button class="day'+weekend+(d===date?' sel':'')+(d===td?' today':'')+'" data-a="date" data-d="'+d+'" aria-label="'+dateLabel(d)+'" aria-pressed="'+(d===date)+'">'+WD[weekday]+'<b>'+day.getDate()+'</b><i class="'+(rr.total?(rr.r>=1?'full':(rr.done?'some':'')):'')+'"></i></button>';
   }
-  var dd=S.ddays.slice().sort(function(a,b){return a.date<b.date?-1:1;}).filter(function(x){return diffDays(x.date,td)>=0;})
-    .map(function(x){return '<span class="chip dday">'+esc(x.title)+' '+ddayText(x.date)+'</span>';}).join('');
   var scopes=[{id:'study',name:'공부',mark:'subjects'},{id:'life',name:'생활',mark:'task'}].map(function(scope){
     var active=ui.todayScope===scope.id;
     return '<button class="scope-option" data-a="todayScope" data-id="'+scope.id+'" aria-pressed="'+active+'">'+icon(scope.mark)+scope.name+'</button>';
   }).join('');
-  var lists=study?section('학습 계획',t.plans,'등록한 학습 계획이 없습니다.','addPlan','subjects')+reviewSection(reviewRowsFor(date,date)):
-    section('생활 계획',t.todos,'등록한 생활 계획이 없어요.','addTodo','task')+
-    section('루틴·습관',t.routines,'예정된 루틴이 없습니다.','addRoutine','repeat');
-  var todaySec=study&&studySec(function(x){return x.date===date;});
-  var pct=Math.round(r.r*100);
+  var lists=study?section('공부 계획',t.plans,'이날의 공부 계획이 없어요.','subjects')+reviewSection(reviewRowsFor(date,date)):
+    section('생활 계획',t.todos,'이날의 생활 계획이 없어요.','task')+
+    section('루틴',t.routines,'이날의 루틴이 없어요.','repeat');
   return '<div class="head today-head"><div><div class="sm">'+(date===td?'오늘':parseYmd(date).getFullYear()+'년')+'</div><h1 class="tab-title">'+dateLabel(date)+'</h1></div>'+
-      (date!==td?'<button class="link" data-a="goToday">오늘로</button>':'')+'<button type="button" class="btn primary new-item" data-a="add" aria-haspopup="dialog">'+icon('plus')+'추가</button></div>'+
+      (date!==td?'<button class="link" data-a="goToday">오늘로</button>':'')+'<button type="button" class="btn primary new-item" data-a="add" aria-haspopup="dialog">'+icon('plus')+'일정 추가</button></div>'+
     noticeEntry()+
-    '<div class="day-overview"><div><div class="week"><button class="nav" data-a="weekShift" data-n="-7" aria-label="이전 주">'+icon('left')+'</button>'+wk+'<button class="nav" data-a="weekShift" data-n="7" aria-label="다음 주">'+icon('right')+'</button></div>'+(dd?'<div class="chips countdowns">'+dd+'</div>':'')+'</div>'+
-    '<div class="day-summary"><div class="scope-control" role="group" aria-label="오늘 보기">'+scopes+'</div>'+
-    '<div class="card day-progress"><div class="progress-meta"><div class="cap">'+(study?'공부':'생활')+' 달성률</div><div class="progress-count">'+
-      (r.total?r.total+'개 중 '+r.done+'개 완료':study?'등록한 학습 계획이 없어요':'예정된 생활 항목이 없어요')+'</div>'+(todaySec?'<div class="cap study-today">'+icon('clock')+'공부 '+fmtDur(todaySec)+'</div>':'')+'</div>'+
-      '<div class="progress-ring"><svg viewBox="0 0 72 72" aria-hidden="true">'+
-      '<circle class="ring-track" cx="36" cy="36" r="32"></circle><circle class="ring-value" cx="36" cy="36" r="32" pathLength="100" stroke-dasharray="'+pct+' 100"></circle>'+
-      '</svg><strong class="big">'+(r.total?pct+'%':'–')+'</strong></div></div></div></div>'+
+    '<div class="day-overview"><div class="week"><button class="nav" data-a="weekShift" data-n="-7" aria-label="이전 주">'+icon('left')+'</button>'+wk+'<button class="nav" data-a="weekShift" data-n="7" aria-label="다음 주">'+icon('right')+'</button></div>'+
+    '<div class="scope-control" role="group" aria-label="오늘 보기">'+scopes+'</div></div>'+
     '<div class="checklists'+(study?'':' life-lists')+'">'+lists+'</div>';
 }
 function calendarWeek(days,entries,month,td){
@@ -1052,7 +996,7 @@ function calendarWeek(days,entries,month,td){
     var d=parseYmd(date),selected=date===ui.planDate;
     var classes='plan-day'+(date.slice(0,7)!==month?' outside':'');
     var count=counts[i],label=d.getFullYear()+'년 '+dateLabel(date);
-    if(count.plan)label+=', 학습 계획 '+count.plan+'개';
+    if(count.plan)label+=', 공부 계획 '+count.plan+'개';
     if(count.todo)label+=', 생활 계획 '+count.todo+'개';
     return '<button class="'+classes+'" data-a="planDay" data-date="'+date+'" data-weekday="'+d.getDay()+'" aria-label="'+label+'" aria-haspopup="dialog" aria-pressed="'+selected+'"'+(date===td?' aria-current="date"':'')+'><span class="plan-day-number">'+d.getDate()+'</span>'+(count.hidden?'<span class="plan-overflow" aria-hidden="true">+'+count.hidden+'</span>':'')+'</button>';
   }).join('');
@@ -1084,7 +1028,7 @@ function calendarPicker(){
       return '<button type="button" data-a="selectCalendarView" data-id="'+view.id+'" aria-pressed="'+active+'"><span class="section-mark">'+icon(view.mark)+'</span><span>'+view.title+'</span>'+(active?icon('check'):'')+'</button>';
     }).join('')+'</div></div>';
 }
-function viewPlanCalendar(){
+function viewCalendarMonth(){
   var first=monthStart(ui.planDate),last=addDays(monthStart(first,1),-1),td=today(),month=first.slice(0,7),d=parseYmd(first);
   var cursor=addDays(first,-((d.getDay()-firstWeekday()+7)%7));
   var gridEnd=addDays(last,(firstWeekday()+6-parseYmd(last).getDay()+7)%7);
@@ -1096,20 +1040,47 @@ function viewPlanCalendar(){
     for(var i=0;i<7;i++){days.push(cursor);cursor=addDays(cursor,1);}
     weeks+=calendarWeek(days,entries,month,td);
   }
-  var focusState=isFocusTimer()?(focusPaused()?'paused':'running'):'idle';
-  var actions=S.calendarView==='life'?'':'<div class="calendar-head-actions">'+
-    '<button class="btn new-item" data-a="manageStudies" aria-label="학습 카테고리" title="학습 카테고리">'+icon('layers')+'<span>학습 카테고리</span></button>'+
-    (ui.planTransfer?'':'<button type="button" class="focus-entry" data-a="openFocus" data-state="'+focusState+'" aria-label="집중 스톱워치" title="집중 스톱워치" aria-haspopup="dialog">'+icon('stopwatch')+'</button>')+'</div>';
-  return '<div class="head plan-head calendar-head">'+calendarPicker()+actions+'</div>'+
-    (ui.planTransfer?planTransferPrompt():'')+
-    '<section class="plan-calendar" aria-label="'+byId(CALENDAR_VIEWS,S.calendarView).title+' 월간 보기"'+(ui.planTransfer?' aria-describedby="planTransferHint"':'')+'>'+
+  return '<section class="plan-calendar" aria-label="'+byId(CALENDAR_VIEWS,S.calendarView).title+' 월간 보기"'+(ui.planTransfer?' aria-describedby="planTransferHint"':'')+'>'+
       '<div class="plan-toolbar"><div class="plan-prev"><button data-a="planMonthShift" data-n="-1" aria-label="이전 달">'+icon('left')+'</button>'+
-        (ui.planDate!==td?'<button class="plan-today" data-a="planToday">오늘</button>':'')+'</div>'+
+        (ui.planTransfer&&ui.planDate!==td?'<button class="plan-today" data-a="planToday">오늘</button>':'')+'</div>'+
         '<h2 aria-live="polite">'+d.getFullYear()+'년 '+(d.getMonth()+1)+'월</h2>'+
         '<div class="plan-next">'+(ui.planTransfer?'':'<button type="button" class="plan-add" data-a="calendarAdd" aria-label="일정 추가" title="일정 추가" aria-haspopup="dialog">'+icon('plus')+'</button>')+
         '<button data-a="planMonthShift" data-n="1" aria-label="다음 달">'+icon('right')+'</button></div></div>'+
       '<div class="plan-month"><div class="plan-weekdays" aria-hidden="true">'+headings+'</div>'+
-        '<div class="plan-month-viewport"><div class="plan-month-grid">'+weeks+'</div></div></div></section>'+
+        '<div class="plan-month-viewport"><div class="plan-month-grid">'+weeks+'</div></div></div></section>';
+}
+function viewCalendarWeek(){
+  var td=today(),first=firstDateOfWeek(ui.planDate),last=addDays(first,6);
+  var firstYear=first.slice(0,4),lastYear=last.slice(0,4);
+  var heading=firstYear+'년 '+first.slice(5).replace('-','.')+' – '+(firstYear===lastYear?'':lastYear+'년 ')+last.slice(5).replace('-','.');
+  var showStudy=S.calendarView!=='life',showLife=S.calendarView!=='study';
+  var days=weekdays().map(function(weekday,index){
+    var date=addDays(first,index),tasks=tasksFor(date);
+    var rows=(showStudy?orderedDayRows(tasks.plans,'plan',date):[]).concat(showLife?orderedDayRows(tasks.todos,'todo',date):[]);
+    var entries=rows.map(function(row){return rowHtml(row,{date:date});}).join('');
+    return '<section class="calendar-week-day" data-weekday="'+weekday+'" aria-label="'+dateLabel(date)+'">'+
+      '<div class="calendar-week-day-head"><button type="button" class="calendar-week-date" data-a="planDay" data-date="'+date+'"'+
+        ' aria-pressed="'+(date===ui.planDate)+'" aria-haspopup="dialog"'+(date===td?' aria-current="date"':'')+'>'+dateLabel(date)+'</button>'+
+      '<button type="button" class="plan-add" data-a="calendarAdd" data-date="'+date+'" aria-label="'+dateLabel(date)+' 일정 추가" aria-haspopup="dialog">'+icon('plus')+'</button></div>'+
+      (entries?'<div class="calendar-week-entries">'+entries+'</div>':'')+'</section>';
+  }).join('');
+  return '<section class="calendar-week" aria-label="주간 보기"><div class="calendar-week-toolbar">'+
+    '<button type="button" data-a="planWeekShift" data-n="-7" aria-label="이전 주">'+icon('left')+'</button>'+
+    '<h2 aria-live="polite">'+heading+'</h2>'+
+    '<button type="button" data-a="planWeekShift" data-n="7" aria-label="다음 주">'+icon('right')+'</button></div>'+
+    '<div class="calendar-week-agenda">'+days+'</div></section>';
+}
+function viewPlanCalendar(){
+  var monthly=ui.planTransfer||S.calendarLayout==='month';
+  var manage=S.calendarView!=='life'&&!ui.planTransfer?'<button class="btn new-item" data-a="manageStudies">'+icon('layers')+'과목 관리</button>':'';
+  var display=['week','month'].map(function(layout){
+    return '<button type="button" data-a="calendarLayout" data-layout="'+layout+'" aria-pressed="'+(S.calendarLayout===layout)+'">'+
+      (layout==='week'?'주간':'월간')+'</button>';
+  }).join('');
+  return '<div class="head plan-head calendar-head">'+calendarPicker()+manage+'</div>'+
+    (ui.planTransfer?planTransferPrompt():'<div class="calendar-view-tools"><div class="calendar-layout" role="group" aria-label="보기 단위">'+display+'</div>'+
+      (ui.planDate!==today()?'<button type="button" class="link" data-a="planToday">오늘로</button>':'')+'</div>')+
+    (monthly?viewCalendarMonth():viewCalendarWeek())+
     (ui.planTransfer?'':'<button type="button" class="card calendar-reviews" data-a="openReviewWeek" data-date="'+ui.planDate+'" aria-haspopup="dialog">'+
       '<span class="section-mark">'+icon('repeat')+'</span><strong>복습 모아보기</strong>'+icon('right')+'</button>');
 }
@@ -1140,7 +1111,8 @@ function switchPlanDate(date,pointer){
   }
   ui.planDate=date;render();
   if(!oldGrid)return;
-  var viewport=$('.plan-month-viewport'),grid=viewport.querySelector('.plan-month-grid');
+  var viewport=$('.plan-month-viewport');if(!viewport)return;
+  var grid=viewport.querySelector('.plan-month-grid');
   var distance=Math.round(Math.min(26,viewport.clientWidth*.065))*direction;
   var height=grid.offsetHeight;
   viewport.classList.add('plan-month-moving');viewport.appendChild(oldGrid);
@@ -1156,7 +1128,7 @@ function viewSubjects(){
   ui.subjectId=null;
   if(!ui.studyManage)return viewPlanCalendar();
   var h='<button class="link" data-a="backPlanCalendar">'+icon('left')+'캘린더</button>'+
-    '<div class="head plan-head"><h1 class="tab-title">학습 카테고리</h1><button class="btn primary new-item" data-a="addCategory">'+icon('plus')+'추가</button></div>';
+    '<div class="head plan-head"><h1 class="tab-title">과목 관리</h1><button class="btn primary new-item" data-a="addCategory">'+icon('plus')+'카테고리 추가</button></div>';
   studyCategories().forEach(function(c){
     var categoryId=esc(c.id);
     h+='<section class="subject-group"><div class="group-head"><span class="section-mark">'+icon('subjects')+'</span><h2>'+esc(c.name)+'</h2>'+
@@ -1166,33 +1138,31 @@ function viewSubjects(){
     if(!list.length)h+='<div class="empty">과목을 추가하고 날짜별 계획을 세워 보세요.</div>';
     h+='<div class="subject-list">';
     list.forEach(function(s,i){
-      var p=subjProgress(s),sec=studySec(function(x){return x.subjectId===s.id;}),pct=Math.round(p.r*100)+'%';
+      var p=subjProgress(s),pct=Math.round(p.r*100)+'%';
       h+='<div '+blockAttrs('subject-tile',s.color)+' data-subject-id="'+esc(s.id)+'">'+
         (list.length>1?'<button class="subject-handle" data-a="sortSubject" data-id="'+esc(s.id)+'" aria-label="'+esc(s.name)+' 순서 변경, '+(i+1)+'번째" aria-haspopup="dialog">'+icon('grip')+'</button>':'')+
         '<button class="subj" data-a="openSubject" data-id="'+esc(s.id)+'"><span class="t"><span>'+esc(s.name)+'</span>'+
         (p.r===null?'':'<small>'+p.label+' '+pct+'</small>')+'</span>'+
         (p.r===null?'':'<div class="bar"><i style="width:'+pct+'"></i></div>')+
-        '<div class="m">'+esc(p.text)+(p.late?' · 지난 미완료 '+p.late+'개':'')+(sec?' · 누적 '+fmtDur(sec):'')+'</div></button></div>';
+        '<div class="m">'+esc(p.text)+(p.late?' · 지난 미완료 '+p.late+'개':'')+'</div></button></div>';
     });
     h+='</div></section>';
   });
   return h;
 }
 function viewSubjectDetail(s){
-  var p=subjProgress(s),c=cat(s.categoryId),td=today();
+  var p=subjProgress(s),c=cat(s.categoryId);
   var pct=Math.round(p.r*100)+'%';
   var ps=allPlans().filter(function(x){return x.subjectId===s.id;}).sort(function(a,b){return a.date<b.date?-1:(a.date>b.date?1:0);});
   var todo=ps.filter(function(x){return !x.done;}),done=ps.filter(function(x){return x.done;}).reverse();
-  var mk=function(x){return rowHtml({kind:'plan',ref:x,done:!!x.done,cat:s.categoryId},{showDate:true,noPlay:true});};
-  var sec=studySec(function(x){return x.subjectId===s.id;}),wsec=studySec(function(x){return x.subjectId===s.id&&x.date>addDays(td,-7);});
+  var mk=function(x){return rowHtml({kind:'plan',ref:x,done:!!x.done,cat:s.categoryId},{showDate:true});};
   return '<div class="head"><button class="link" data-a="backSubjects">'+icon('left')+' 과목 목록</button>'+
     (editableStudy(s)?'<button class="link" data-a="editSubject" data-id="'+esc(s.id)+'">수정</button>':'<span class="sm">관리자만 수정·삭제</span>')+'</div>'+
     '<div class="head detail-head"><div><div class="sm">'+esc(c.name)+'</div><h1>'+esc(s.name)+'</h1></div></div>'+
     '<div class="card"><div class="cap">'+p.label+'</div>'+
       (p.r===null?'':'<div class="big">'+pct+'</div><div class="bar"><i style="width:'+pct+'"></i></div>')+
-      '<div class="cap" style="margin-top:8px">'+p.text+'</div>'+
-      '<div class="cap" style="margin-top:10px">공부 시간: 최근 7일 '+fmtDur(wsec)+' · 누적 '+fmtDur(sec)+'</div></div>'+
-    '<div class="sheet-foot detail-actions"><button class="btn" data-a="timerStart" data-subject="'+esc(s.id)+'">'+icon('play')+'타이머 시작</button><button class="btn primary" data-a="addPlan" data-subject="'+esc(s.id)+'">'+icon('plus')+'진도 계획</button></div>'+
+      '<div class="cap" style="margin-top:8px">'+p.text+'</div></div>'+
+    '<div class="sheet-foot detail-actions"><button class="btn primary" data-a="addPlan" data-subject="'+esc(s.id)+'">'+icon('plus')+'공부 계획 추가</button></div>'+
     panel('남은 계획 ('+todo.length+')',todo.length?todo.map(mk).join(''):'<div class="empty">남은 계획이 없습니다.</div>')+
     panel('완료 ('+done.length+')',done.length?done.map(mk).join(''):'<div class="empty">아직 완료한 계획이 없습니다.</div>');
 }
@@ -1242,8 +1212,6 @@ function viewTimetable(currentDay){
     return '<div class="timetable-track'+(day===currentDay?' current':'')+'">'+blocks+'</div>';
   }).join('');
   return '<section class="timetable" aria-labelledby="timetable-title">'+
-    '<div class="timetable-head"><h2 id="timetable-title">주간 시간표 <small>매주 반복</small></h2>'+
-    '<button type="button" class="link tint timetable-add" data-a="timetableAdd" aria-haspopup="dialog">'+icon('plus')+'시간 추가</button></div>'+
     '<div class="timetable-grid" style="--week-columns:'+days.length+';--hour-count:'+(last-first)+'">'+
     '<span aria-hidden="true"></span>'+headers+'<div class="timetable-axis" aria-hidden="true">'+times+'</div>'+tracks+'</div></section>';
 }
@@ -1287,22 +1255,10 @@ function timetableForm(entry,pointer,trigger){
   form.addEventListener('input',updateTimeValue);
   form.addEventListener('change',updateTimeValue);
 }
-function viewStats(){
-  var td=today();
-  var routines=orderById(allItems().filter(function(x){return x.type==='routine';}),S.routineOrder,function(it){return it.id;});
-  var rout=routines.map(function(it){
-    var rr=routineRate(it,30),n=streak(it),unit=dailyRoutine(it)?'일':'회';
-    return '<article class="streak-card"'+(n?' data-active':'')+'><div class="streak-top"><span class="section-mark">'+icon('flame')+'</span><div><h3>'+esc(it.title)+'</h3><div class="streak-cadence">'+esc(repeatLabel(it))+'</div></div></div>'+
-      '<div class="streak-value"><strong>'+n+'</strong><span>'+unit+' 연속</span></div>'+
-      '<div class="streak-rate"><span>최근 30일</span><strong>'+(rr===null?'–':rr+'%')+'</strong></div>'+
-      '<div class="bar" aria-hidden="true"><i style="width:'+(rr||0)+'%"></i></div></article>';
-  }).join('');
-  var focused=todayFocusSec();
-  return '<div class="head"><h1 class="tab-title">통계</h1>'+
-    '<button type="button" class="stats-focus" data-a="openFocus" aria-haspopup="dialog" title="집중 스톱워치 열기">'+icon('stopwatch')+
-      '<span class="stats-focus-copy"><span>오늘 집중</span><strong id="stats-focus-time" data-date="'+td+'" data-recorded="'+focused+'">'+focusTimeLabel(td,focused)+'</strong></span></button></div>'+
-    viewTimetable(parseYmd(td).getDay())+
-    panel('루틴 연속 달성',rout?'<div class="streak-grid">'+rout+'</div>':'<div class="empty">등록된 루틴이 없습니다.</div>');
+function viewTimetableTab(){
+  return '<div class="head"><h1 class="tab-title" id="timetable-title">시간표</h1>'+
+    '<button type="button" class="link tint timetable-add" data-a="timetableAdd" aria-haspopup="dialog">'+icon('plus')+'시간표 추가</button></div>'+
+    viewTimetable(new Date().getDay());
 }
 function brandMark(logo,size){
   return '<img src="icons/'+logo+'" width="'+size+'" height="'+size+'" alt="">';
@@ -1334,15 +1290,13 @@ function blockPaletteSettings(){
       '<button type="button" data-a="addPaletteColor" aria-label="블록 색상 추가" aria-haspopup="dialog">'+icon('plus')+'추가</button></span>');
 }
 function viewSettings(){
-  var dds=S.ddays.slice().sort(function(a,b){return a.date<b.date?-1:1;}).map(function(x){return '<button class="hrow" data-a="editDday" data-id="'+esc(x.id)+'"><span class="l">'+esc(x.title)+'<small>'+esc(x.date)+'</small></span><span class="day-tag">'+ddayText(x.date)+'</span></button>';}).join('');
   return '<div class="settings-page"><div class="head"><h1 class="tab-title">설정</h1></div>'+
     (memberView?'':accountCard(fb.user)+(management.operator?'<a class="member-notice settings-admin" href="/admin"><span class="section-mark">'+icon('layers')+'</span><strong>관리자 패널</strong>'+icon('right')+'</a>':''))+'<div class="settings-grid">'+
-    settingsPanel('달력','today','<label class="hrow week-start"><span>한 주의 시작</span><select data-c="weekStart"><option value="0">일요일</option><option value="1"'+(firstWeekday()?' selected':'')+'>월요일</option></select></label>')+
+    settingsPanel('캘린더','today','<label class="hrow week-start"><span>한 주의 시작</span><select data-c="weekStart"><option value="0">일요일</option><option value="1"'+(firstWeekday()?' selected':'')+'>월요일</option></select></label>')+
     blockPaletteSettings()+
     (memberView?'':settingsPanel('알림','bell',alimtalkPhone.available?'<div class="setting-note">'+
       (alimtalkPhone.number?'설정한 시간에 카카오톡 알림톡을 보내요.':'카카오톡 알림을 받으려면 계정에서 휴대폰 번호를 인증해 주세요.')+
       '</div>':pushKey()?pushSettings():'<div class="setting-note">카카오톡 알림톡을 준비 중이에요.</div>'))+
-    settingsPanel('D-day','flag',dds||'<div class="setting-note">시험일을 등록하면 오늘 화면에 표시돼요.</div>','<button data-a="addDday" aria-label="D-day 추가">'+icon('plus')+'추가</button>')+
     '</div>'+(memberView?'':'<div class="settings-actions" role="group" aria-label="계정 관리">'+
     '<button data-a="logout">'+icon('logout')+'로그아웃</button>'+
     '<button class="withdraw-link" data-a="askWithdrawal">'+icon('trash')+'회원 탈퇴</button></div>')+'</div>';
@@ -1387,7 +1341,7 @@ function showLaunch(app,tabbar){
     app.innerHTML='';app.appendChild(launchScreen);
   }
   app.classList.add('entry-screen');
-  tabbar.hidden=true;$('#timerbar').hidden=true;document.body.classList.remove('timing');
+  tabbar.hidden=true;
 }
 function render(){
   var app=$('#app'),tb=$('#tabbar'),body=document.body;
@@ -1400,24 +1354,24 @@ function render(){
   if(fb.user&&(fb.withdrawing||fb.deleting)){
     app.innerHTML=fb.withdrawing?'<div class="splash" role="status">회원 탈퇴를 처리하고 있어요.</div>':
       '<div class="login"><h1>회원 탈퇴 마무리</h1><p>본인을 다시 확인하고 탈퇴를 완료해 주세요.</p><button class="btn block danger" data-a="askWithdrawal">탈퇴 마무리</button><button class="btn block" data-a="logout">로그아웃</button></div>';
-    tb.hidden=true;$('#timerbar').hidden=true;body.classList.remove('timing');return;
+    tb.hidden=true;return;
   }
   if(fb.loading){
     if(!fb.error){showLaunch(app,tb);return;}
     app.innerHTML='<div class="splash">계정 데이터를 불러올 수 없습니다. 인터넷 연결과 Firebase 설정을 확인하고 다시 열어 주세요.</div>';
-    tb.hidden=true;$('#timerbar').hidden=true;return;
+    tb.hidden=true;return;
   }
   if(!fb.user||profilePending){
     if(!fb.user)app.classList.add('entry-screen');
     app.innerHTML=fb.user?viewProfileGate():viewLogin();
-    tb.hidden=true;$('#timerbar').hidden=true;body.classList.remove('timing');return;
+    tb.hidden=true;return;
   }
   if(memberViewUid&&!memberView){
     app.innerHTML='<div class="login"><h1>회원 화면</h1><p>'+esc(memberViewError||'회원 화면을 열 수 없어요.')+'</p><a class="btn block" href="/admin">관리자 패널로 돌아가기</a></div>';
-    tb.hidden=true;$('#timerbar').hidden=true;return;
+    tb.hidden=true;return;
   }
   if(adminRoute()&&!memberView){
-    tb.hidden=true;$('#timerbar').hidden=true;body.classList.remove('timing');
+    tb.hidden=true;
     if(management.operator&&window.HaruAdmin){
       HaruAdmin.mount(app,fb.user.uid,function(payload){return plannerCall('plannerAdmin',payload);},{
         icon:icon,esc:esc,today:today,dateLabel:dateLabel,shortDate:shortDate,parseYmd:parseYmd,addDays:addDays,monthStart:monthStart,bindDateRange:bindDateRange,
@@ -1436,7 +1390,7 @@ function render(){
     return;
   }
   tb.hidden=false;
-  var v={today:viewToday,subjects:viewSubjects,stats:viewStats,settings:viewSettings}[ui.tab]||viewToday;
+  var v={today:viewToday,subjects:viewSubjects,timetable:viewTimetableTab,settings:viewSettings}[ui.tab]||viewToday;
   app.innerHTML=v();
   Array.prototype.forEach.call(tb.querySelectorAll('button'),function(b,i){
     if(b.dataset.tab===ui.tab){
@@ -1444,7 +1398,7 @@ function render(){
       tb.style.setProperty('--active-tab',i);
     }else b.removeAttribute('aria-current');
   });
-  renderTimer();renderDay();renderFocusPanel();renderReviewWeek($('#reviewWeek'));showOpeningNotice();
+  renderDay();renderReviewWeek($('#reviewWeek'));showOpeningNotice();
 }
 var screenMotion;
 function renderScreen(pointer){
@@ -1454,37 +1408,6 @@ function renderScreen(pointer){
     {opacity:.91,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}
   ],170);
 }
-function renderTimer(){
-  var bar=$('#timerbar');
-  if(!S.timer){bar.hidden=true;bar.textContent='';document.body.classList.remove('timing');return;}
-  var s=subj(S.timer.subjectId);
-  var focus=isFocusTimer(),label=focus?(focusPaused()?'집중 일시정지':'집중 측정 중'):esc(s?subjectName(s):'공부')+' 공부 중';
-  bar.hidden=false;document.body.classList.add('timing');
-  bar.innerHTML=(focus?'<button class="tn focus-timer-open" data-a="openFocus" aria-haspopup="dialog" aria-label="집중 스톱워치 열기">'+icon('stopwatch')+'<span>'+label+'</span></button>':'<span class="tn">'+label+'</span>')+
-    '<span class="tt" id="tt">'+fmtClock(timerElapsed())+'</span><button data-a="timerStop">종료</button>';
-}
-function updateTimerClocks(){
-  var summary=$('#stats-focus-time');
-  if(summary){
-    var date=today();
-    if(summary.dataset.date!==date){
-      summary.dataset.date=date;
-      summary.dataset.recorded=todayFocusSec();
-    }
-    var label=focusTimeLabel(date,Number(summary.dataset.recorded));
-    if(summary.textContent!==label)summary.textContent=label;
-  }
-  var bar=$('#tt'),focus=$('#focusClock');
-  if(!bar&&!focus)return;
-  var time=fmtClock(timerElapsed());
-  if(bar&&bar.textContent!==time)bar.textContent=time;
-  if(focus){
-    var focusTime=isFocusTimer()?time:'00:00:00';
-    if(focus.textContent!==focusTime)focus.textContent=focusTime;
-  }
-}
-setInterval(updateTimerClocks,1000);
-
 /* ---------- sheets & forms ---------- */
 var sheetDel=null,sheetTrigger=null,phoneCheck=null;
 var dayDate=null,dayContent='',dayPresentation=null;
@@ -1496,7 +1419,7 @@ function syncModalAccess(){
   var day=$('#day-modal'),sheet=$('#modal'),active=topModal(),dialog=day.querySelector('.day-dialog');
   day.toggleAttribute('inert',!sheet.hidden);
   if(dialog)dialog.setAttribute('aria-modal',String(sheet.hidden));
-  ['#app','#tabbar','#timerbar','#member-view-banner'].forEach(function(selector){
+  ['#app','#tabbar','#member-view-banner'].forEach(function(selector){
     var region=$(selector);if(region)region.toggleAttribute('inert',!!active);
   });
   document.body.classList.toggle('sheet-open',!!active);
@@ -1512,7 +1435,7 @@ function dayRoutineGroup(rows,date){
     return '<button type="button" class="day-routine" data-a="toggle" data-kind="routine" data-id="'+esc(row.ref.id)+'" data-date="'+date+'" aria-label="'+title+' 완료" title="'+title+'" aria-pressed="'+row.done+'">'+
       icon(itemIconId(row.ref.routineIcon)||'repeat')+(row.done?'<span class="day-routine-check" aria-hidden="true">'+icon('check')+'</span>':'')+'</button>';
   }).join('');
-  return '<section class="day-group"><h4>'+icon('repeat')+'루틴·습관</h4><div class="day-routines">'+buttons+'</div></section>';
+  return '<section class="day-group"><h4>'+icon('repeat')+'루틴</h4><div class="day-routines">'+buttons+'</div></section>';
 }
 function renderDay(){
   if(!dayDate)return;
@@ -1530,7 +1453,7 @@ function renderDay(){
     var reviews=showStudy?reviewRowsFor(dayDate,dayDate):[];
     rate.total+=reviews.length;
     rate.done+=reviews.filter(function(row){return row.done;}).length;
-    content=(showStudy?dayGroup('학습 계획',orderedDayRows(tasks.plans,'plan',dayDate),'subjects',dayDate):'')+
+    content=(showStudy?dayGroup('공부 계획',orderedDayRows(tasks.plans,'plan',dayDate),'subjects',dayDate):'')+
       (reviews.length?'<section class="day-group"><h4>'+icon('repeat')+'복습</h4>'+reviews.map(reviewRow).join('')+'</section>':'')+
       (showLife?dayGroup('생활 계획',orderedDayRows(tasks.todos,'todo',dayDate),'task',dayDate)+
         dayRoutineGroup(tasks.routines,dayDate):'');
@@ -1545,7 +1468,7 @@ function openDay(date,pointer,origin,presentation){
   dayDate=date;dayPresentation=presentation||null;
   var actions=presentation?presentation.actions:
     '<button class="btn primary" data-a="quickAddTodo" aria-haspopup="dialog">'+icon('plus')+'생활 계획 추가</button>'+
-    '<button class="btn" data-a="addPlan" aria-haspopup="dialog">'+icon('subjects')+'학습 계획 추가</button>';
+    '<button class="btn" data-a="addPlan" aria-haspopup="dialog">'+icon('subjects')+'공부 계획 추가</button>';
   m.innerHTML='<div class="day-scrim" data-a="closeDay"></div><div class="day-stage">'+
     '<section class="day-dialog" role="dialog" aria-labelledby="dayTitle">'+
       '<header class="day-dialog-head"><span class="section-mark">'+icon('today')+'</span><div><h3 id="dayTitle" tabindex="-1"></h3><div id="daySummary" hidden></div></div>'+
@@ -1592,22 +1515,16 @@ function coverDay(covered,motion){
   day.classList.toggle('day-covered',covered);
 }
 function clearSheet(m){
-  var wasFocus=!!m.querySelector('#focusPanel');
   if(noticePhotoObserver){noticePhotoObserver.disconnect();noticePhotoObserver=null;}
   clearPhoneCheck();
   m.hidden=true;m.innerHTML='';m.classList.remove('sheet-closing','sheet-over-day');sheetDel=null;
   syncModalAccess();
   var target=sheetTrigger&&document.contains(sheetTrigger)?sheetTrigger:null;
-  if(!target&&wasFocus&&sheetTrigger&&sheetTrigger.dataset.a==='planFocus'){
-    var buttons=$(dayDate?'#day-modal':'#app').querySelectorAll('[data-a="planFocus"]');
-    target=Array.prototype.find.call(buttons,function(button){return button.dataset.id===sheetTrigger.dataset.id;});
-  }
-  if(!target&&sheetTrigger&&ui.tab==='stats'&&/^timetable/.test(sheetTrigger.dataset.a||'')){
+  if(!target&&sheetTrigger&&ui.tab==='timetable'&&/^timetable/.test(sheetTrigger.dataset.a||'')){
     var blocks=$('#app').querySelectorAll('[data-a="timetableEdit"]');
     target=Array.prototype.find.call(blocks,function(button){return button.dataset.id===sheetTrigger.dataset.id;})||$('.timetable-add');
   }
   if(!target)target=$('#dayTitle');
-  if(!target&&wasFocus)target=$('.focus-entry')||$('.stats-focus')||$('#timerbar:not([hidden]) [data-a="openFocus"]')||$('#tabbar [aria-current="page"]');
   if(ui.planTransfer&&!dayDate)focusPlanTransfer();
   else if(target)target.focus({preventScroll:true});
   else if(ui.tab==='subjects'&&!ui.studyManage)focusPlanDay();
@@ -1723,33 +1640,9 @@ function openSheet(title,body,onSubmit,onDelete,afterSave,presentation){
   });
   return form;
 }
-function openFocusStopwatch(pointer,trigger){
-  openSheet('집중 스톱워치',
-    '<section id="focusPanel" class="focus-panel"><div class="focus-display">'+
-      '<div id="focusStatus" class="focus-status" role="status"></div><div id="focusClock" role="timer" aria-label="경과 시간">00:00:00</div></div>'+
-      '<div class="focus-total"><span>오늘 기록한 집중 시간</span><strong id="focusTotal"></strong></div>'+
-      '<p id="focusSwitchNote" class="note" hidden>시작하면 진행 중인 과목 타이머를 저장해요.</p>'+
-      '<div class="sheet-foot"><button id="focusToggle" class="btn primary" type="button" data-a="focusToggle">시작</button>'+
-      '<button id="focusFinish" class="btn" type="button" data-a="timerStop" data-focus="true" hidden>종료하고 저장</button></div></section>',
-    null,null,null,{pointer:pointer,trigger:trigger});
-  renderFocusPanel();
-}
-function renderFocusPanel(){
-  var panel=$('#focusPanel');if(!panel)return;
-  var active=isFocusTimer(),paused=focusPaused();
-  var status=active?(paused?'일시정지':'측정 중'):'시작 전';
-  var toggle=active?(paused?'계속':'일시정지'):'시작';
-  if($('#focusStatus').textContent!==status)$('#focusStatus').textContent=status;
-  panel.dataset.state=active?(paused?'paused':'running'):'idle';
-  $('#focusToggle').innerHTML=icon(active&&!paused?'pause':'play')+'<span>'+toggle+'</span>';
-  $('#focusFinish').hidden=!active;
-  $('#focusSwitchNote').hidden=!S.timer||active;
-  $('#focusTotal').textContent=fmtClock(todayFocusSec());
-  updateTimerClocks();
-}
 function withdrawalSheet(){
   openSheet('회원 탈퇴',
-    '<div class="withdraw-copy"><span class="section-mark">'+icon('trash')+'</span><p>하루 계정과 계획, 루틴, 공부 기록이 삭제돼요. 삭제 후에는 복구할 수 없어요.</p></div>'+
+    '<div class="withdraw-copy"><span class="section-mark">'+icon('trash')+'</span><p>하루 계정과 계획, 루틴, 복습 기록이 삭제돼요. 삭제 후에는 복구할 수 없어요.</p></div>'+
     '<div class="sheet-foot"><button type="button" class="btn" data-a="closeSheet">취소</button><button type="button" class="btn danger" data-a="confirmWithdrawal">본인 확인 후 탈퇴</button></div>');
 }
 function nicknameForm(){
@@ -2290,7 +2183,7 @@ function itemForm(type,item,presentation){
     routineIconField(it.routineIcon)+routineRepeatFields(it,false)+pickerField('시작일','date','startDate',it.startDate)+
     '<details class="routine-reminder"><summary>알림 설정</summary>'+reminderFields(it,false,assignment)+'</details>';
   if(assignment)body+=assignmentFields(assignment);
-  openSheet((isR?'루틴·습관':'생활 계획')+(item?' 수정':' 추가'),body,function(fd){
+  openSheet((isR?'루틴':'생활 계획')+(item?' 수정':' 추가'),body,function(fd){
     var title=fd.get('title').trim(),repeat=fd.get('repeat'),selected=fd.getAll('days').map(Number);
     if(!title)return formError('제목을 입력해 주세요.');
     var dates=assignment&&!isR&&assignmentDates(fd);
@@ -2539,7 +2432,7 @@ function planForm(plan,options){
     }
     body+=assignmentFields(assignment);
   }
-  openSheet('진도 계획'+(plan?' 수정':' 추가'),body,function(fd){
+  openSheet('공부 계획'+(plan?' 수정':' 추가'),body,function(fd){
     var current=plan&&!assignment&&scheduleById('plan',plan.id);
     var o=plan?(assignment?Object.assign({},plan):current&&current.managed===plan.managed?current:null):{id:uid(),done:false,date:p.date};
     var selected=fd.get('subjectId'),subject=(assignment?byId(available,selected):subj(selected))||(fallback&&fallback.id===selected?fallback:null);
@@ -2639,8 +2532,6 @@ function subjectForm(s,categoryId,planOptions){
     if(current.managed||memberView)return memberManagedChange('study','subject','remove',s).then(function(){ui.subjectId=null;});
     S.subjects=S.subjects.filter(function(x){return x.id!==s.id;});
     S.plans=S.plans.filter(function(x){return x.subjectId!==s.id;});
-    S.sessions=S.sessions.filter(function(x){return x.subjectId!==s.id;});
-    if(S.timer&&S.timer.subjectId===s.id)S.timer=null;
     ui.subjectId=null;
   }:null,planOptions?function(saved){planOptions.subjectId=saved.id;planForm(null,planOptions);}:null,
   planOptions&&planOptions.pointer!==undefined?{pointer:planOptions.pointer,trigger:planOptions.trigger}:null);
@@ -2662,14 +2553,6 @@ function categoryForm(c){
     if(current.managed||memberView)return memberManagedChange('study','category','remove',c);
     S.categories=S.categories.filter(function(x){return x.id!==c.id;});
   }:null);
-}
-function ddayForm(d){
-  var o=d||{title:'',date:today()};
-  var body='<label class="fld"><span>이름</span><input name="title" maxlength="30" value="'+esc(o.title)+'" placeholder="예: 1차 시험"></label>'+pickerField('날짜','date','date',o.date);
-  openSheet('D-day'+(d?' 수정':' 추가'),body,function(fd){
-    var title=(fd.get('title')||'').trim();if(!title||!fd.get('date')){toast('이름과 날짜를 입력해 주세요');return false;}
-    var x=d||{id:uid()};x.title=title;x.date=fd.get('date');if(!d)S.ddays.push(x);
-  },d?function(){S.ddays=S.ddays.filter(function(x){return x.id!==d.id;});}:null);
 }
 function reviewForm(entry,pointer,trigger){
   var body='<label class="fld"><span>공부한 내용</span><input name="title" maxlength="100" autocomplete="off" value="'+esc(entry&&entry.title)+'" placeholder="예: 교육학 1강 형성평가"></label>'+
@@ -2882,7 +2765,7 @@ function showEntryDelete(kind,id,pointer,trigger){
   },null,function(){closeSheet(pointer);toast(label+'을 삭제했어요.');},
   {pointer:pointer,trigger:trigger,confirmLabel:'삭제하기',destructive:true});
 }
-function focusPlanDay(){var button=$('.plan-month-grid .plan-day[aria-pressed="true"]');if(button)button.focus({preventScroll:true});}
+function focusPlanDay(){var button=$('[data-a="planDay"][aria-pressed="true"]');if(button)button.focus({preventScroll:true});}
 function focusPlanTransfer(){var title=$('#planTransferTitle');if(title)title.focus();}
 function closeCalendarPicker(restoreFocus){
   var options=$('#calendarViewOptions'),button=$('#calendarViewButton');
@@ -3033,7 +2916,7 @@ var A={
         '<span class="l">'+esc(review.title)+'<small>'+dateLabel(review.studyDate)+' 공부</small></span>'+
         '<span class="r">'+review.done.length+'/'+REVIEW_DAYS.length+' 완료</span>'+icon('right')+'</button>';
     }).join('');
-    openSheet('복습 목록',rows||'<div class="empty">등록한 복습 기록이 없어요.</div>',null,null,null,{pointer:pointer,trigger:trigger});
+    openSheet('등록한 복습',rows||'<div class="empty">등록한 복습이 없어요.</div>',null,null,null,{pointer:pointer,trigger:trigger});
   },
   openReviewWeek:function(d,pointer,trigger){
     var date=validPlanDate(d.date)?d.date:today();
@@ -3110,12 +2993,12 @@ var A={
       {action:'addReview',mark:'repeat',title:'복습',description:'공부한 내용을 등록해 복습 일정 만들기'}
     ]:[
       {action:'addTodo',mark:'task',title:'생활 계획',description:'선택한 날짜에 한 번 하는 일정'},
-      {action:'addRoutine',mark:'repeat',title:'루틴·습관',description:'요일별 또는 일정한 간격으로 반복'}
+      {action:'addRoutine',mark:'repeat',title:'루틴',description:'요일별 또는 일정한 간격으로 반복'}
     ];
     var options=choices.map(function(option){
       return '<button type="button" data-a="'+option.action+'"><span class="section-mark">'+icon(option.mark)+'</span><span><b>'+option.title+'</b><small>'+option.description+'</small></span>'+icon('right')+'</button>';
     }).join('');
-    openSheet('무엇을 추가할까요?','<div class="menu">'+options+'</div>',null,null,null,{pointer:pointer,trigger:trigger});
+    openSheet('일정 추가','<div class="menu">'+options+'</div>',null,null,null,{pointer:pointer,trigger:trigger});
   },
   addTodo:function(d,pointer,trigger){itemForm('todo',null,{composer:true,date:ui.date,pointer:pointer,trigger:trigger});},
   quickAddTodo:function(d,pointer,trigger){itemForm('todo',null,{composer:true,pointer:pointer,trigger:trigger});},
@@ -3142,12 +3025,17 @@ var A={
     else if(pointer)form.elements.content.focus({preventScroll:true});
     else if(trigger)trigger.focus({preventScroll:true});
   },
-  addRoutine:function(){itemForm('routine');},
+  addRoutine:function(d,pointer,trigger){itemForm('routine',null,{date:ui.date,pointer:pointer,trigger:trigger});},
   addPlan:function(d,pointer,trigger){
     planForm(null,{subjectId:d.subject||ui.subjectId,date:dayDate,pointer:pointer,trigger:trigger});
   },
   calendarAdd:function(d,pointer,trigger){
-    openCalendarAdd(ui.planDate,null,pointer,trigger);
+    openCalendarAdd(validPlanDate(d.date)?d.date:ui.planDate,null,pointer,trigger);
+  },
+  calendarLayout:function(d,pointer){
+    if((d.layout!=='week'&&d.layout!=='month')||S.calendarLayout===d.layout)return;
+    S.calendarLayout=d.layout;save();renderScreen(pointer);
+    $('.calendar-layout [aria-pressed="true"]').focus({preventScroll:true});
   },
   addCalendarEntry:function(d,pointer,trigger){
     var options={date:d.date,endDate:d.endDate,pointer:pointer,trigger:trigger};
@@ -3165,7 +3053,7 @@ var A={
     if(S.calendarView===d.id){closeCalendarPicker(true);return;}
     S.calendarView=d.id;save();render();
     $('#calendarViewButton').focus({preventScroll:true});
-    if(pointer)animateUi($('.plan-month-grid'),[{opacity:.67,transform:'translateY(3px)'},{opacity:1,transform:'translateY(0)'}],185);
+    if(pointer)animateUi($('.plan-month-grid,.calendar-week-agenda'),[{opacity:.67,transform:'translateY(3px)'},{opacity:1,transform:'translateY(0)'}],185);
   },
   planMenu:function(d,pointer,trigger){showPlanMenu(d.id,pointer,trigger);},
   startPlanTransfer:function(d,pointer){startPlanTransfer(d.id,d.mode,pointer);},
@@ -3183,6 +3071,11 @@ var A={
     switchPlanDate(addDays(month,Math.min(parseYmd(ui.planDate).getDate(),end)-1),pointer);
     $('[data-a="planMonthShift"][data-n="'+d.n+'"]').focus({preventScroll:true});
   },
+  planWeekShift:function(d,pointer){
+    switchPlanDate(addDays(ui.planDate,Number(d.n)),pointer);
+    $('[data-a="planWeekShift"][data-n="'+d.n+'"]').focus({preventScroll:true});
+    if(pointer)animateUi($('.calendar-week-agenda'),[{opacity:.62,transform:'translateY(4px)'},{opacity:1,transform:'none'}],180);
+  },
   planToday:function(d,pointer){switchPlanDate(today(),pointer);focusPlanDay();},
   manageStudies:function(d,pointer){ui.planTransfer=null;ui.studyManage=true;renderScreen(pointer);$('[data-a="backPlanCalendar"]').focus();},
   backPlanCalendar:function(d,pointer){ui.studyManage=false;renderScreen(pointer);$('[data-a="manageStudies"]').focus();},
@@ -3199,8 +3092,6 @@ var A={
   backSubjects:function(d,pointer){ui.subjectId=null;renderScreen(pointer);},
   addCategory:function(){categoryForm(null);},
   editCategory:function(d){var c=byId(studyCategories(),d.id);if(c)categoryForm(c);},
-  addDday:function(){ddayForm();},
-  editDday:function(d){var x=byId(S.ddays,d.id);if(x)ddayForm(x);},
   addPaletteColor:function(d,pointer,trigger){paletteColorForm(null,pointer,trigger);},
   orderPalette:function(d,pointer,trigger){paletteOrderSheet(pointer,trigger);},
   stepPaletteOrder:function(d,pointer,trigger){
@@ -3210,35 +3101,6 @@ var A={
   editPaletteColor:function(d,pointer,trigger){
     var entry=byId(S.blockPalette,d.id);
     if(entry)paletteColorForm(entry,pointer,trigger);
-  },
-  openFocus:function(d,pointer,trigger){openFocusStopwatch(pointer,trigger);},
-  planFocus:function(d,pointer,trigger){
-    openFocusStopwatch(pointer,trigger);
-    if(!isFocusTimer())A.focusToggle();
-  },
-  focusToggle:function(){
-    var now=Date.now();
-    if(!isFocusTimer()){
-      stopTimer();S.timer={kind:'focus',subjectId:null,start:now,runningSince:now,elapsedMs:0};
-    }else if(focusPaused())S.timer.runningSince=now;
-    else{
-      S.timer.elapsedMs=(S.timer.elapsedMs||0)+Math.max(0,now-(S.timer.runningSince||S.timer.start));
-      S.timer.runningSince=null;
-    }
-    save();render();
-  },
-  timerStart:function(d){
-    if(!subj(d.subject))return;
-    if(S.timer&&S.timer.subjectId===d.subject){toast('이미 측정 중입니다');return;}
-    stopTimer();S.timer={subjectId:d.subject,start:Date.now()};save();render();
-    var s=subj(d.subject);toast((s?s.name:'공부')+' 타이머 시작');
-  },
-  timerStop:function(d){
-    var focus=isFocusTimer(),focusButton=d.focus==='true';
-    if(!S.timer||focusButton&&!focus)return;
-    var sec=timerElapsed();stopTimer();save();render();
-    if(focusButton)$('#focusToggle').focus({preventScroll:true});
-    toast(sec>=1?(focus?'집중 시간 ':'공부 시간 ')+fmtDur(sec)+' 기록':'타이머를 종료했습니다.');
   },
   closeSheet:function(d,pointer,trigger){
     if(trigger&&trigger.classList.contains('sheet-bg')&&closePlanPicker($('#modal form'),pointer))return;
@@ -3506,7 +3368,7 @@ document.addEventListener('visibilitychange',function(){
   else{
     followToday();refreshPush();
     if(!$('#modal .notice-popup')){management.noticeOpening=true;management.noticeReady=false;refreshNotices(true);}
-    if($('#modal').hidden)render();else if($('#focusPanel'))renderFocusPanel();else updateTimerClocks();
+    if($('#modal').hidden)render();
   }
 });
 window.addEventListener('online',function(){if(memberView)flushMemberView();else if(fb.doc)pushNow();});
@@ -3524,7 +3386,7 @@ function followToday(){
 }
 setInterval(function(){
   if(!document.hidden)refreshNotices();
-  if(lastToday!==today()){followToday();if($('#modal').hidden)render();else renderFocusPanel();}
+  if(lastToday!==today()){followToday();if($('#modal').hidden)render();}
 },60000);
 if('serviceWorker' in navigator){
   navigator.serviceWorker.register('sw.js').then(refreshPush).catch(function(){});
