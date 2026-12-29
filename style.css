@@ -797,7 +797,6 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
   place-items: center;
   padding-inline: 1px;
   overflow: hidden;
-  border-top: 2px solid var(--slot-mark);
   border-radius: 7px;
   background: var(--slot-fill);
   color: #293858;

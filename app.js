@@ -1221,7 +1221,7 @@ function viewTimetable(currentDay){
       var color=blockColor(entry.color)||BLOCK_COLORS.blue;
       return '<button type="button" class="timetable-block" data-a="timetableEdit" data-id="'+esc(entry.id)+'" aria-haspopup="dialog"'+
         ' aria-label="'+esc(WD[day]+'요일 '+entry.title+' '+entry.start+'~'+entry.end+' 수정')+'"'+
-        ' style="--slot-start:'+((start-first*60)/60)+';--slot-length:'+(duration/60)+';--slot-fill:'+color.fill+';--slot-mark:'+color.swatch+'">'+
+        ' style="--slot-start:'+((start-first*60)/60)+';--slot-length:'+(duration/60)+';--slot-fill:'+color.fill+'">'+
         '<strong>'+esc(entry.title)+'</strong></button>';
     }).join('');
     return '<div class="timetable-track'+(day===currentDay?' current':'')+'">'+blocks+'</div>';
