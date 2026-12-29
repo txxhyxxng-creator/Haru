@@ -828,7 +828,6 @@ button.hrow .r { margin-inline-start: auto; }
 .settings-panel h2 { justify-content: flex-start; min-height: 44px; margin: 0 0 5px; }
 .settings-panel h2 button { margin-left: auto; color: var(--setting-ink); background: var(--setting-fill); }
 .settings-panel .section-mark { color: var(--setting-ink); background: var(--setting-fill); }
-.setting-note { margin: 5px 0 0; padding: 9px 11px; border-radius: 11px; background: var(--setting-fill); color: var(--setting-ink); font-size: .875rem; }
 .settings-panel .hrow small { display: block; color: var(--sub); font-size: .8125rem; }
 .settings-link { display: flex; align-items: center; gap: 8px; min-height: 59px; margin: 0; padding: 9px 13px; color: inherit; text-align: start; text-decoration: none; }
 .settings-link strong { margin-inline-end: auto; }

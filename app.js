@@ -1378,14 +1378,11 @@ function openPaletteSheet(pointer,trigger){
     null,null,null,{pointer:pointer,trigger:trigger,viewportSheet:true});
 }
 function alertSettings(){
-  var enabled=alertReception.enabled,hint;
-  if(!enabled)hint='다시 켜면 각 일정에 저장한 알림 시간이 적용돼요.';
-  else if(alimtalkPhone.available)hint=alimtalkPhone.number?'일정 알림과 관리자 등록 안내를 카카오톡으로 받아요.':'카카오톡 알림톡을 받으려면 휴대폰 번호를 인증해 주세요.';
-  else if(!pushKey())hint='알림톡을 받을 번호는 계정에서 확인할 수 있어요.';
+  var enabled=alertReception.enabled;
   var control='<button type="button" class="hrow alert-switch" data-a="toggleAlertReception" role="switch" aria-checked="'+enabled+'" aria-labelledby="alert-reception-label"'+
     (alertReception.busy?' disabled aria-busy="true"':'')+'><span id="alert-reception-label">일정 알림 받기</span>'+
     '<span class="alert-switch-state" aria-hidden="true"><b>'+(alertReception.busy?'저장 중':enabled?'ON':'OFF')+'</b><i></i></span></button>';
-  return settingsPanel('알림','bell',control+(hint?'<p class="setting-note">'+hint+'</p>':'')+(!alimtalkPhone.available&&pushKey()?pushSettings():''));
+  return settingsPanel('알림','bell',control+(!alimtalkPhone.available&&pushKey()?pushSettings():''));
 }
 function viewSettings(){
   var admin=management.operator&&!memberView?'<a class="panel settings-link settings-admin" href="/admin"><span class="section-mark">'+icon('layers')+
@@ -1394,10 +1391,10 @@ function viewSettings(){
     (memberView?'':accountCard(fb.user))+'<div class="settings-grid">'+
     settingsPanel('캘린더','today','<label class="hrow week-start"><span>한 주의 시작</span><select data-c="weekStart"><option value="0">일요일</option><option value="1"'+(firstWeekday()?' selected':'')+'>월요일</option></select></label>')+
     blockPaletteSettings()+'</div>'+
-    (memberView?'':'<div class="settings-footer">'+admin+alertSettings()+
+    (memberView?'':'<div class="settings-footer">'+alertSettings()+
       '<div class="settings-actions" role="group" aria-label="계정 관리">'+
       '<button data-a="logout">'+icon('logout')+'로그아웃</button>'+
-      '<button class="withdraw-link" data-a="askWithdrawal">'+icon('trash')+'회원 탈퇴</button></div></div>')+'</div>';
+      '<button class="withdraw-link" data-a="askWithdrawal">'+icon('trash')+'회원 탈퇴</button></div>'+admin+'</div>')+'</div>';
 }
 function phoneRow(){
   var number=alimtalkPhone.number;
