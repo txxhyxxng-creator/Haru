@@ -473,6 +473,13 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .plan-composer-context .composer-tool[data-field="remindAt"]:is(.has-value,[aria-expanded="true"]) { color: var(--accent-ink); background: var(--accent-soft); }
 .plan-composer-context .composer-tool svg { flex: none; width: 17px; height: 17px; }
 .composer-option .clear-reminder { min-height: 44px; margin-top: 4px; }
+.plan-review { margin-top: 10px; padding: 0 10px; border: 1px solid var(--line); border-radius: 13px; }
+.plan-review-heading { display: flex; align-items: center; gap: 6px; min-height: 44px; color: var(--sub); font-size: .875rem; font-weight: 700; }
+.plan-review-heading svg { width: 17px; height: 17px; color: var(--accent-ink); }
+.plan-review-heading:has(input) { cursor: pointer; }
+.plan-review-heading input { width: 19px; height: 19px; margin-inline-start: auto; accent-color: var(--accent-ink); cursor: pointer; }
+.plan-review .fld { margin: 0; }
+.plan-review-hint { margin: 6px 0 9px; color: var(--sub); font-size: .75rem; }
 .routine-reminder summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
 .plan-picker-trigger { display: flex; flex: 0 1 auto; align-items: center; gap: 6px; width: 96px; min-width: 44px; min-height: 48px; border: 1px solid var(--line); border-radius: 13px; padding: 5px 9px; color: var(--text); background: var(--surface); text-align: left; }
 .plan-picker-trigger[data-field="unit"] { flex: none; width: 122px; max-width: 46%; }
@@ -804,9 +811,9 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 }
 .timetable-block:focus-visible { z-index: 1; outline-offset: 0; }
 .timetable-block strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(.625rem, 2.65vw, .8125rem); letter-spacing: -.06em; }
-.stats-reviews { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 14px; padding: 12px 14px; text-align: start; }
-.stats-reviews strong { flex: 1; }
-.stats-reviews > svg { flex: none; width: 16px; height: 16px; color: var(--sub); }
+.calendar-reviews { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 648px; margin: 14px auto 0; padding: 12px 14px; text-align: start; }
+.calendar-reviews strong { flex: 1; }
+.calendar-reviews > svg { flex: none; width: 16px; height: 16px; color: var(--sub); }
 .viewport-sheet .sheet-foot .btn { border-radius: 13px; }
 .timetable-days { padding: 0; border: 0; }
 .timetable-days legend { margin-bottom: 5px; padding: 0; color: var(--sub); font-size: .875rem; }
@@ -825,14 +832,9 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
   .timetable-times input[type="time"] { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
   .timetable-time-value { display: block; pointer-events: none; text-align: center; white-space: nowrap; }
 }
-.timetable-colors { padding: 0 9px; border: 1px solid var(--line); border-radius: 13px; }
-.timetable-colors > summary { display: flex; align-items: center; gap: 6px; min-height: 44px; list-style: none; color: var(--sub); font-size: .875rem; font-weight: 650; cursor: pointer; }
-.timetable-colors > summary::-webkit-details-marker { display: none; }
-.timetable-colors > summary svg { width: 16px; height: 16px; }
-.timetable-colors > summary svg:last-child { margin-inline-start: auto; }
-.timetable-colors[open] > summary svg:last-child { transform: rotate(180deg); }
-.timetable-colors .color-field { margin-top: 0; }
-.timetable-colors legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.timetable-colors .block-color-options { grid-template-columns: repeat(auto-fill,minmax(44px,1fr)); gap: 2px; }
+.timetable-colors .palette-chip { width: 31px; height: 31px; border-radius: 50%; }
+.timetable-colors .palette-swatch input:checked + .palette-chip::after { top: 0; right: 0; }
 .review-week-toolbar { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 4px; text-align: center; }
 .review-week-toolbar strong { color: var(--sub); font-size: .875rem; }
 .review-week-toolbar button { display: grid; place-items: center; min-height: 44px; border-radius: 12px; color: var(--accent-ink); }
@@ -981,7 +983,7 @@ body.timing #toast { bottom: calc(var(--tab-h) + var(--tab-bottom) + 77px); }
   .menu .menu-danger:hover, .btn.danger:hover { background: var(--danger-hover); }
   .plan-more:hover, .plan-transfer .link:hover { background: rgba(255,255,255,.76); }
   .focus-entry:not([data-state="running"]):hover { background: var(--accent-soft); }
-  .stats-focus:hover, .stats-reviews:hover { background: var(--accent-soft); }
+  .stats-focus:hover, .calendar-reviews:hover { background: var(--accent-soft); }
   .calendar-options button:not([aria-pressed="true"]):hover { background: var(--surface); }
   .plan-toolbar button:hover, .plan-day:not([aria-pressed="true"]):hover .plan-day-number { background: var(--surface); }
   .plan-toolbar .plan-add:hover { background: #dfe7ff; }
