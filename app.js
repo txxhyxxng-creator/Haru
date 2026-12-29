@@ -67,7 +67,7 @@ var memberView=null,memberViewError='',memberViewTimeout=null;
 var alimtalkPhone={available:false,number:'',requiredFrom:'',loading:false};
 var alertReception={enabled:true,busy:false};
 var S=memberViewUid?defaultState():loadLocal();
-var ui={tab:'today',date:today(),todayScope:'study',subjectId:null,studyManage:false,planDate:today(),planTransfer:null};
+var ui={tab:'today',date:today(),todayScope:'study',subjectId:null,studyManage:false,planDate:today(),studyDate:null,planTransfer:null};
 var fb={ready:false,checked:false,user:null,doc:null,unsub:null,timer:null,syncing:null,loading:false,error:false,deleting:false,withdrawing:false};
 var push={enabled:false,busy:false};
 var management={operator:false,checked:false,records:Object.create(null),notices:[],noticeRequest:0,unsubscribe:null};
@@ -284,7 +284,7 @@ function showMemberViewStatus(){
 function resetMemberView(message){
   clearTimeout(memberViewTimeout);memberViewTimeout=null;memberView=null;memberViewError=message||'';
   S=defaultState();management.records=Object.create(null);catalogCache=null;
-  ui.planTransfer=null;closeSheet();closeDay();
+  ui.planTransfer=null;ui.studyDate=null;closeSheet();closeDay();
 }
 function openMemberView(user){
   resetMemberView();
@@ -468,7 +468,7 @@ function initFirebase(){
 }
 function onUser(user){
   if(fb.user&&(!user||user.uid!==fb.user.uid)){
-    ui.planTransfer=null;closeSheet();closeDay();ui.tab='today';ui.todayScope='study';ui.subjectId=null;ui.studyManage=false;ui.planDate=today();
+    ui.planTransfer=null;closeSheet();closeDay();ui.tab='today';ui.todayScope='study';ui.subjectId=null;ui.studyManage=false;ui.planDate=today();ui.studyDate=null;
   }
   fb.user=user;fb.checked=true;
   if(fb.unsub){fb.unsub();fb.unsub=null;}
@@ -1083,12 +1083,15 @@ function viewCalendarMonth(){
   }
   return '<section class="plan-calendar" aria-label="'+byId(CALENDAR_VIEWS,S.calendarView).title+' 월간 보기"'+(ui.planTransfer?' aria-describedby="planTransferHint"':'')+'>'+
       '<div class="plan-toolbar"><div class="plan-prev"><button data-a="planMonthShift" data-n="-1" aria-label="이전 달">'+icon('left')+'</button>'+
-        (ui.planTransfer&&ui.planDate!==td?'<button class="plan-today" data-a="planToday">오늘</button>':'')+'</div>'+
+        calendarTodayButton(ui.planDate)+'</div>'+
         '<h2 aria-live="polite">'+d.getFullYear()+'년 '+(d.getMonth()+1)+'월</h2>'+
         '<div class="plan-next">'+(ui.planTransfer?'':'<button type="button" class="plan-add" data-a="calendarAdd" aria-label="일정 추가" title="일정 추가" aria-haspopup="dialog">'+icon('plus')+'</button>')+
         '<button data-a="planMonthShift" data-n="1" aria-label="다음 달">'+icon('right')+'</button></div></div>'+
       '<div class="plan-month"><div class="plan-weekdays" aria-hidden="true">'+headings+'</div>'+
         '<div class="plan-month-viewport"><div class="plan-month-grid">'+weeks+'</div></div></div></section>';
+}
+function calendarTodayButton(date){
+  return date===today()?'':'<button type="button" class="plan-today" data-a="planToday" aria-label="오늘로 이동">오늘</button>';
 }
 function validStudyTimer(timer){
   return timer&&Number.isSafeInteger(timer.elapsed)&&timer.elapsed>=0&&
@@ -1129,19 +1132,20 @@ function studyTimerCard(){
     (timer?'<button type="button" class="btn" data-a="studyTimerStop">종료</button>':'')+'</div></section>';
 }
 function viewStudyTimeMonth(){
-  var span=monthSpan(ui.planDate),td=today(),d=parseYmd(span.first),total=0,cells='';
+  var span=monthSpan(ui.studyDate),td=today(),d=parseYmd(span.first),total=0,cells='';
   var headings=weekdays().map(function(i){return '<span data-weekday="'+i+'">'+WD[i]+'</span>';}).join('');
   for(var date=span.from;date<=span.to;date=addDays(date,1)){
     var day=parseYmd(date),inMonth=date>=span.first&&date<=span.last,ms=inMonth?studyTimeOn(date):0;
     if(!inMonth){cells+='<span aria-hidden="true"></span>';continue;}
     total+=ms;
     cells+='<button type="button" class="study-calendar-day" data-a="studyDay" data-date="'+date+'" data-weekday="'+day.getDay()+'"'+
-      ' aria-label="'+dateLabel(date)+(ms?', '+studyDuration(ms,false):'')+'" aria-haspopup="dialog" aria-pressed="'+(date===ui.planDate)+'"'+
+      ' aria-label="'+dateLabel(date)+(ms?', '+studyDuration(ms,false):'')+'" aria-haspopup="dialog" aria-pressed="'+(date===ui.studyDate)+'"'+
       (date===td?' aria-current="date"':'')+'><span>'+day.getDate()+'</span>'+
       (ms?'<small>'+studyDuration(ms,true)+'</small>':'')+'</button>';
   }
-  return studyTimerCard()+'<section class="plan-calendar study-calendar" aria-label="월간 공부 시간">'+
-    '<div class="plan-toolbar"><div class="plan-prev"><button type="button" data-a="planMonthShift" data-n="-1" aria-label="이전 달">'+icon('left')+'</button></div>'+
+  return '<div class="head calendar-head study-time-head"><button type="button" class="calendar-icon" data-a="backFromStudyTime" aria-label="캘린더로 돌아가기">'+icon('left')+'</button>'+
+    '<h1 id="studyTimeTitle" class="tab-title" tabindex="-1">공부 시간</h1></div>'+studyTimerCard()+'<section class="plan-calendar study-calendar" aria-label="월간 공부 시간">'+
+    '<div class="plan-toolbar"><div class="plan-prev"><button type="button" data-a="planMonthShift" data-n="-1" aria-label="이전 달">'+icon('left')+'</button>'+calendarTodayButton(ui.studyDate)+'</div>'+
     '<h2 aria-live="polite">'+d.getFullYear()+'년 '+(d.getMonth()+1)+'월</h2>'+
     '<div class="plan-next"><button type="button" data-a="planMonthShift" data-n="1" aria-label="다음 달">'+icon('right')+'</button></div></div>'+
     '<div class="plan-month"><div class="plan-weekdays" aria-hidden="true">'+headings+'</div>'+
@@ -1149,17 +1153,12 @@ function viewStudyTimeMonth(){
     '<div class="study-month-total"><span>이달 공부 시간</span><strong>'+studyDuration(total,false)+'</strong></div></section>';
 }
 function viewPlanCalendar(){
-  var tracking=!ui.planTransfer&&S.calendarLayout==='studyTime';
-  var manage=!tracking&&S.calendarView!=='life'&&!ui.planTransfer?'<button class="btn new-item" data-a="manageStudies">'+icon('layers')+'과목 관리</button>':'';
-  var display=['schedule','studyTime'].map(function(layout){
-    return '<button type="button" data-a="calendarLayout" data-layout="'+layout+'" aria-pressed="'+(S.calendarLayout===layout)+'">'+
-      (layout==='schedule'?'일정':'공부 시간')+'</button>';
-  }).join('');
-  return '<div class="head plan-head calendar-head">'+(tracking?'<h1 class="tab-title">캘린더</h1>':calendarPicker())+manage+'</div>'+
-    (ui.planTransfer?planTransferPrompt():'<div class="calendar-view-tools"><div class="calendar-layout" role="group" aria-label="캘린더 화면">'+display+'</div>'+
-      (ui.planDate!==today()?'<button type="button" class="link" data-a="planToday">오늘로</button>':'')+'</div>')+
-    (tracking?viewStudyTimeMonth():viewCalendarMonth())+
-    (ui.planTransfer||tracking?'':'<button type="button" class="card calendar-reviews" data-a="openReviewWeek" data-date="'+ui.planDate+'" aria-haspopup="dialog">'+
+  var manage=S.calendarView==='life'?'':'<button type="button" class="btn new-item" data-a="manageStudies">'+icon('layers')+'과목 관리</button>';
+  var tools=ui.planTransfer?'':'<div class="calendar-head-actions">'+manage+
+    '<button type="button" class="calendar-icon" data-a="openStudyTime" aria-label="공부 시간 열기" title="공부 시간">'+icon('stopwatch')+'</button></div>';
+  return '<div class="head plan-head calendar-head">'+calendarPicker()+tools+'</div>'+
+    (ui.planTransfer?planTransferPrompt():'')+viewCalendarMonth()+
+    (ui.planTransfer?'':'<button type="button" class="card calendar-reviews" data-a="openReviewWeek" data-date="'+ui.planDate+'" aria-haspopup="dialog">'+
       '<span class="section-mark">'+icon('repeat')+'</span><strong>복습 모아보기</strong>'+icon('right')+'</button>');
 }
 function planTransferPrompt(){
@@ -1174,8 +1173,9 @@ function planTransferPrompt(){
     '<button class="link" data-a="cancelPlanTransfer">취소</button></section>';
 }
 function switchPlanDate(date,pointer){
-  var before=$('.plan-month-viewport'),direction=date>ui.planDate?1:-1;
-  var shift=pointer&&before&&monthStart(date)!==monthStart(ui.planDate)&&!prefersReducedMotion()&&before.animate;
+  var field=ui.studyDate?'studyDate':'planDate',current=ui[field];
+  var before=$('.plan-month-viewport'),direction=date>current?1:-1;
+  var shift=pointer&&before&&monthStart(date)!==monthStart(current)&&!prefersReducedMotion()&&before.animate;
   var oldHeight,oldGrid,transform,opacity;
   if(shift){
     var live=before.querySelector('.plan-month-grid'),style=window.getComputedStyle(live);
@@ -1187,7 +1187,7 @@ function switchPlanDate(date,pointer){
       button.removeAttribute('data-a');button.removeAttribute('data-date');button.tabIndex=-1;
     });
   }
-  ui.planDate=date;render();
+  ui[field]=date;render();
   if(!oldGrid)return;
   var viewport=$('.plan-month-viewport');if(!viewport)return;
   var grid=viewport.querySelector('.plan-month-grid');
@@ -1202,6 +1202,7 @@ function switchPlanDate(date,pointer){
   motion.onfinish=function(){oldGrid.remove();viewport.classList.remove('plan-month-moving');};
 }
 function viewSubjects(){
+  if(ui.studyDate)return viewStudyTimeMonth();
   if(ui.subjectId&&subj(ui.subjectId))return viewSubjectDetail(subj(ui.subjectId));
   ui.subjectId=null;
   if(!ui.studyManage)return viewPlanCalendar();
@@ -1496,6 +1497,11 @@ function renderScreen(pointer){
   if(pointer)screenMotion=animateUi($('#app'),[
     {opacity:.91,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}
   ],170);
+}
+function openStudyTimeScreen(pointer,focus){
+  ui.tab='subjects';ui.studyManage=false;ui.subjectId=null;ui.planTransfer=null;ui.studyDate=today();
+  window.scrollTo(0,0);renderScreen(pointer);
+  $(focus).focus({preventScroll:true});
 }
 function renderStudyMiniTimer(active){
   var mini=$('#studyMiniTimer'),timer=S.studyTime.timer;
@@ -3049,10 +3055,10 @@ var A={
   },
   tab:function(d,pointer){
     var changed=ui.tab!==d.tab;
-    var returning=d.tab==='subjects'&&(ui.studyManage||ui.subjectId);
+    var returning=d.tab==='subjects'&&(ui.studyManage||ui.subjectId||ui.studyDate);
     if(changed)ui.planTransfer=null;
     $('#tabbar').classList.toggle('tab-moving',pointer&&changed);
-    ui.tab=d.tab;
+    ui.tab=d.tab;ui.studyDate=null;
     if(d.tab==='subjects'){ui.subjectId=null;ui.studyManage=false;}
     window.scrollTo(0,0);
     renderScreen(pointer&&(changed||returning));
@@ -3196,16 +3202,17 @@ var A={
   calendarAdd:function(d,pointer,trigger){
     openCalendarAdd(validPlanDate(d.date)?d.date:ui.planDate,null,pointer,trigger);
   },
-  calendarLayout:function(d,pointer){
-    if((d.layout!=='schedule'&&d.layout!=='studyTime')||S.calendarLayout===d.layout)return;
-    S.calendarLayout=d.layout;save();renderScreen(pointer);
-    $('.calendar-layout [aria-pressed="true"]').focus({preventScroll:true});
+  openStudyTime:function(d,pointer){openStudyTimeScreen(pointer,'#studyTimeTitle');},
+  backFromStudyTime:function(d,pointer){
+    ui.studyDate=null;
+    window.scrollTo(0,0);renderScreen(pointer);
+    $('[data-a="openStudyTime"]').focus({preventScroll:true});
   },
   studyTimerToggle:function(d,pointer){
     var now=Date.now(),timer=S.studyTime.timer;
     if(!timer){
       S.studyTime.timer={elapsed:0,runningSince:now};
-      ui.planDate=today();
+      ui.studyDate=today();
     }else if(timer.runningSince===null){
       timer.runningSince=now;
     }else{
@@ -3226,10 +3233,7 @@ var A={
   },
   openStudyTimer:function(d,pointer){
     if(!S.studyTime.timer)return;
-    ui.tab='subjects';ui.studyManage=false;ui.subjectId=null;ui.planTransfer=null;
-    if(S.calendarLayout!=='studyTime'){S.calendarLayout='studyTime';save();}
-    window.scrollTo(0,0);renderScreen(pointer);
-    $('[data-a="studyTimerToggle"]').focus({preventScroll:true});
+    openStudyTimeScreen(pointer,'[data-a="studyTimerToggle"]');
   },
   studyDay:function(d,pointer){
     if(!validPlanDate(d.date))return;
@@ -3290,9 +3294,9 @@ var A={
     openDay(d.date,pointer,origin);
   },
   planMonthShift:function(d,pointer){
-    var month=monthStart(ui.planDate,+d.n);
+    var date=ui.studyDate||ui.planDate,month=monthStart(date,+d.n);
     var end=parseYmd(addDays(monthStart(month,1),-1)).getDate();
-    switchPlanDate(addDays(month,Math.min(parseYmd(ui.planDate).getDate(),end)-1),pointer);
+    switchPlanDate(addDays(month,Math.min(parseYmd(date).getDate(),end)-1),pointer);
     $('[data-a="planMonthShift"][data-n="'+d.n+'"]').focus({preventScroll:true});
   },
   planToday:function(d,pointer){switchPlanDate(today(),pointer);focusPlanDay();},
