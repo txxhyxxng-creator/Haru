@@ -65,6 +65,7 @@ function loadLocal(){
 var memberViewUid=location.pathname==='/admin'?new URLSearchParams(location.search).get('member'):'';
 var memberView=null,memberViewError='',memberViewTimeout=null;
 var alimtalkPhone={available:false,number:'',requiredFrom:'',loading:false};
+var alertReception={enabled:true,busy:false};
 var S=memberViewUid?defaultState():loadLocal();
 var ui={tab:'today',date:today(),todayScope:'study',subjectId:null,studyManage:false,planDate:today(),planTransfer:null};
 var fb={ready:false,checked:false,user:null,doc:null,unsub:null,timer:null,syncing:null,loading:false,error:false,deleting:false,withdrawing:false};
@@ -209,8 +210,8 @@ function pushNow(){
   fb.syncing=fb.db.runTransaction(function(tx){
     return tx.get(ref).then(function(snap){
       var remote=snap.exists?snap.data():null;
-      if(fb.doc===ref&&(!remote||(!remote.deleting&&remote.updatedAt<version))){
-        tx.set(ref,data);
+      if(fb.doc===ref&&(!remote||(!remote.deleting&&(Number(remote.updatedAt)||0)<version))){
+        tx.set(ref,data,{merge:true});
         if(alimtalkChange)tx.set(alimtalkChange,{updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
       }
     });
@@ -473,6 +474,7 @@ function onUser(user){
   if(fb.unsub){fb.unsub();fb.unsub=null;}
   clearTimeout(fb.timer);fb.timer=null;fb.doc=null;fb.syncing=null;fb.error=false;fb.loading=false;fb.deleting=false;
   push.enabled=false;
+  alertReception={enabled:true,busy:false};
   if(memberViewUid){openMemberView(user);return;}
   refreshAlimtalkPhone(user);
   if(user){
@@ -489,6 +491,9 @@ function onUser(user){
         clearAccountCopy(user.uid);
         ui.planTransfer=null;closeSheet();closeDay();render();return;
       }
+      var alertsEnabled=!(d&&d.scheduleAlerts&&d.scheduleAlerts.enabled===false);
+      var alertsChanged=alertReception.enabled!==alertsEnabled;
+      alertReception.enabled=alertsEnabled;
       if(first){
         first=false;fb.loading=false;localStorage.setItem(OWNER_KEY,user.uid);
         if(d&&d.json)adopt(d.json);
@@ -498,7 +503,10 @@ function onUser(user){
       }
       var ru=d&&d.updatedAt||0, lu=S.updatedAt||0;
       if(d&&d.json&&ru>lu){adopt(d.json);if($('#modal').hidden||$('#reviewWeek'))render();}
-      else if(ru<lu&&!fb.timer){pushNow();}
+      else{
+        if(ru<lu&&!fb.timer)pushNow();
+        if(alertsChanged&&ui.tab==='settings'&&$('#modal').hidden)render();
+      }
     },function(){if(fb.doc===ref){fb.error=true;render();}});
     if(!first)refreshPush();
   }
@@ -687,6 +695,32 @@ function pushSettings(){
   if(!pushKey())return '<div class="note">푸시 발송 서버를 설정하면 이 기기에서 알림을 켤 수 있습니다.</div>';
   if(!fb.user)return '<div class="note">Google 계정으로 로그인하면 이 기기에서 알림을 켤 수 있습니다.</div>';
   return '<button class="hrow" data-a="'+(push.enabled?'disablePush':'enablePush')+'"'+(push.busy?' disabled':'')+'><span>'+(push.enabled?'이 기기에서 알림 끄기':'이 기기에서 알림 켜기')+'</span><span class="r">'+(push.busy?'변경 중…':push.enabled?'켜짐':'꺼짐')+'</span></button>';
+}
+function toggleAlertReception(){
+  var account=fb.doc,status=alertReception;
+  if(!account||memberViewUid||status.busy)return;
+  var enabled=!status.enabled;
+  status.busy=true;render();
+  fb.db.runTransaction(function(tx){
+    return tx.get(account).then(function(snapshot){
+      if(fb.doc!==account||fb.withdrawing||snapshot.exists&&snapshot.data().deleting)throw new Error();
+      var changedAt=firebase.firestore.FieldValue.serverTimestamp();
+      tx.set(account,{scheduleAlerts:{enabled:enabled,changedAt:changedAt}},{merge:true});
+      if((window.FIREBASE_CONFIG||{}).adminApi){
+        tx.set(fb.db.collection('plannerAlimtalkChanges').doc(account.id),{updatedAt:changedAt});
+      }
+    });
+  }).then(function(){
+    if(alertReception!==status)return;
+    status.enabled=enabled;
+    toast(enabled?'일정 알림을 켰어요.':'일정 알림을 껐어요.');
+  },function(){
+    if(alertReception===status)toast('알림 설정을 저장하지 못했어요. 다시 시도해 주세요.');
+  }).then(function(){
+    if(alertReception!==status)return;
+    status.busy=false;
+    if(ui.tab==='settings'&&$('#modal').hidden){render();$('.alert-switch').focus({preventScroll:true});}
+  });
 }
 
 /* ---------- domain logic ---------- */
@@ -1322,28 +1356,48 @@ function settingsPanel(title,mark,content,action){
   return '<section class="panel settings-panel" data-mark="'+mark+'"><h2><span class="section-mark">'+icon(mark)+'</span><span>'+title+'</span>'+(action||'')+'</h2>'+content+'</section>';
 }
 function blockPaletteSettings(){
+  var swatches=S.blockPalette.slice(0,3).map(function(entry){
+    var color=blockColor(entry.value);
+    return color?'<i class="color-swatch" style="--swatch:'+color.swatch+'"></i>':'';
+  }).join('');
+  return '<button type="button" class="panel settings-link palette-settings-entry" data-a="openPalette" aria-haspopup="dialog" aria-label="블록 색상 관리">'+
+    '<span class="section-mark">'+icon('palette')+'</span><strong>블록 색상</strong>'+
+    '<span class="palette-settings-preview" aria-hidden="true">'+swatches+'</span>'+icon('right')+'</button>';
+}
+function openPaletteSheet(pointer,trigger){
   var options=S.blockPalette.map(function(entry){
     var color=blockColor(entry.value);
     if(!color)return '';
     return '<button type="button" class="palette-setting-color" data-a="editPaletteColor" data-id="'+esc(entry.id)+'" aria-label="'+esc(entry.name)+' 색상 수정" aria-haspopup="dialog" style="--swatch:'+color.swatch+';--block-fill:'+color.fill+'">'+
       '<span class="color-swatch" aria-hidden="true"></span><span>'+esc(entry.name)+'</span></button>';
   }).join('');
-  return settingsPanel('블록 색상','palette',options?'<div class="palette-settings-grid">'+options+'</div>':'<div class="setting-note">추가한 색상은 일정과 과목에서 고를 수 있어요.</div>',
-    '<span class="palette-settings-actions">'+
-      (S.blockPalette.length>1?'<button type="button" data-a="orderPalette" aria-label="블록 색상 순서 변경" aria-haspopup="dialog">순서</button>':'')+
-      '<button type="button" data-a="addPaletteColor" aria-label="블록 색상 추가" aria-haspopup="dialog">'+icon('plus')+'추가</button></span>');
+  var toolbar='<div class="palette-manage-tools"><button type="button" class="btn primary" data-a="addPaletteColor" aria-haspopup="dialog">'+icon('plus')+'색상 추가</button>'+
+    (S.blockPalette.length>1?'<button type="button" class="btn" data-a="orderPalette" aria-haspopup="dialog">'+icon('grip')+'순서 변경</button>':'')+'</div>';
+  openSheet('블록 색상 관리',toolbar+
+    (options?'<div class="palette-settings-grid">'+options+'</div>':'<div class="empty">저장한 색상이 없어요.</div>'),
+    null,null,null,{pointer:pointer,trigger:trigger,viewportSheet:true});
+}
+function alertSettings(){
+  var enabled=alertReception.enabled,hint;
+  if(!enabled)hint='다시 켜면 각 일정에 저장한 알림 시간이 적용돼요.';
+  else if(alimtalkPhone.available)hint=alimtalkPhone.number?'일정 알림과 관리자 등록 안내를 카카오톡으로 받아요.':'카카오톡 알림톡을 받으려면 휴대폰 번호를 인증해 주세요.';
+  else if(!pushKey())hint='알림톡을 받을 번호는 계정에서 확인할 수 있어요.';
+  var control='<button type="button" class="hrow alert-switch" data-a="toggleAlertReception" role="switch" aria-checked="'+enabled+'" aria-labelledby="alert-reception-label"'+
+    (alertReception.busy?' disabled aria-busy="true"':'')+'><span id="alert-reception-label">일정 알림 받기</span>'+
+    '<span class="alert-switch-state" aria-hidden="true"><b>'+(alertReception.busy?'저장 중':enabled?'ON':'OFF')+'</b><i></i></span></button>';
+  return settingsPanel('알림','bell',control+(hint?'<p class="setting-note">'+hint+'</p>':'')+(!alimtalkPhone.available&&pushKey()?pushSettings():''));
 }
 function viewSettings(){
+  var admin=management.operator&&!memberView?'<a class="panel settings-link settings-admin" href="/admin"><span class="section-mark">'+icon('layers')+
+    '</span><strong>관리자 패널</strong>'+icon('right')+'</a>':'';
   return '<div class="settings-page"><div class="head"><h1 class="tab-title">설정</h1></div>'+
-    (memberView?'':accountCard(fb.user)+(management.operator?'<a class="member-notice settings-admin" href="/admin"><span class="section-mark">'+icon('layers')+'</span><strong>관리자 패널</strong>'+icon('right')+'</a>':''))+'<div class="settings-grid">'+
+    (memberView?'':accountCard(fb.user))+'<div class="settings-grid">'+
     settingsPanel('캘린더','today','<label class="hrow week-start"><span>한 주의 시작</span><select data-c="weekStart"><option value="0">일요일</option><option value="1"'+(firstWeekday()?' selected':'')+'>월요일</option></select></label>')+
-    blockPaletteSettings()+
-    (memberView?'':settingsPanel('알림','bell',alimtalkPhone.available?'<div class="setting-note">'+
-      (alimtalkPhone.number?'설정한 시간에 카카오톡 알림톡을 보내요.':'카카오톡 알림을 받으려면 계정에서 휴대폰 번호를 인증해 주세요.')+
-      '</div>':pushKey()?pushSettings():'<div class="setting-note">카카오톡 알림톡을 준비 중이에요.</div>'))+
-    '</div>'+(memberView?'':'<div class="settings-actions" role="group" aria-label="계정 관리">'+
-    '<button data-a="logout">'+icon('logout')+'로그아웃</button>'+
-    '<button class="withdraw-link" data-a="askWithdrawal">'+icon('trash')+'회원 탈퇴</button></div>')+'</div>';
+    blockPaletteSettings()+'</div>'+
+    (memberView?'':'<div class="settings-footer">'+admin+alertSettings()+
+      '<div class="settings-actions" role="group" aria-label="계정 관리">'+
+      '<button data-a="logout">'+icon('logout')+'로그아웃</button>'+
+      '<button class="withdraw-link" data-a="askWithdrawal">'+icon('trash')+'회원 탈퇴</button></div></div>')+'</div>';
 }
 function phoneRow(){
   var number=alimtalkPhone.number;
@@ -1476,7 +1530,7 @@ function updateStudyClocks(){
 }
 setInterval(updateStudyClocks,1000);
 /* ---------- sheets & forms ---------- */
-var sheetDel=null,sheetTrigger=null,phoneCheck=null;
+var sheetDel=null,sheetAfterDelete=null,sheetTrigger=null,phoneCheck=null;
 var dayDate=null,dayContent='',dayPresentation=null;
 function topModal(){
   var sheet=$('#modal'),day=$('#day-modal');
@@ -1584,13 +1638,14 @@ function coverDay(covered,motion){
 function clearSheet(m){
   if(noticePhotoObserver){noticePhotoObserver.disconnect();noticePhotoObserver=null;}
   clearPhoneCheck();
-  m.hidden=true;m.innerHTML='';m.classList.remove('sheet-closing','sheet-over-day');sheetDel=null;
+  m.hidden=true;m.innerHTML='';m.classList.remove('sheet-closing','sheet-over-day');sheetDel=null;sheetAfterDelete=null;
   syncModalAccess();
   var target=sheetTrigger&&document.contains(sheetTrigger)?sheetTrigger:null;
   if(!target&&sheetTrigger&&ui.tab==='timetable'&&/^timetable/.test(sheetTrigger.dataset.a||'')){
     var blocks=$('#app').querySelectorAll('[data-a="timetableEdit"]');
     target=Array.prototype.find.call(blocks,function(button){return button.dataset.id===sheetTrigger.dataset.id;})||$('.timetable-add');
   }
+  if(!target&&sheetTrigger&&ui.tab==='settings'&&sheetTrigger.dataset.a==='openPalette')target=$('.palette-settings-entry');
   if(!target)target=$('#dayTitle');
   if(ui.planTransfer&&!dayDate)focusPlanTransfer();
   else if(target)target.focus({preventScroll:true});
@@ -1635,6 +1690,7 @@ function openSheet(title,body,onSubmit,onDelete,afterSave,presentation){
   var m=$('#modal'),active=document.activeElement;
   clearPhoneCheck();
   sheetDel=onDelete||null;
+  sheetAfterDelete=presentation&&presentation.afterDelete;
   var composer=presentation&&presentation.composer;
   var viewportSheet=presentation&&presentation.viewportSheet,anchored=composer||viewportSheet;
   var noticePopup=presentation&&presentation.noticePopup;
@@ -1647,9 +1703,12 @@ function openSheet(title,body,onSubmit,onDelete,afterSave,presentation){
   m.classList.toggle('sheet-over-day',!!dayDate);
   m.classList.remove('sheet-closing');
   var heading='<h3 id="sheetTitle" tabindex="-1"'+(composer?' class="visually-hidden"':'')+'>'+title+'</h3>';
+  if(presentation&&presentation.backAction){
+    heading='<div class="sheet-head-title"><button type="button" class="x" data-a="'+presentation.backAction+'" aria-label="뒤로">'+icon('left')+'</button>'+heading+'</div>';
+  }
   var close=noticePopup?'':'<button type="button" class="x" data-a="closeSheet" aria-label="닫기">'+icon('close')+'</button>';
   var confirmation=presentation&&presentation.confirmLabel;
-  var cancel=confirmation?'<button type="button" class="btn" data-a="closeSheet">취소</button>':'';
+  var cancel=confirmation?'<button type="button" class="btn" data-a="'+(presentation.backAction||'closeSheet')+'">취소</button>':'';
   var extra=onDelete?'<button type="button" class="btn danger" data-a="sheetDelete">삭제</button>':'';
   var foot=onSubmit&&!composer?'<div class="sheet-foot">'+cancel+extra+
     '<button type="submit" class="btn '+(confirmation&&presentation.destructive?'danger':'primary')+'">'+(confirmation||'저장')+'</button></div>':'';
@@ -2003,7 +2062,7 @@ function bindSubjectPalette(form,subjects){
 function paletteColorForm(entry,pointer,trigger){
   var body='<label class="fld"><span>색상 이름 (선택)</span><input name="colorName" maxlength="20" value="'+esc(entry&&entry.name)+'" placeholder="예: 민법 보라"></label>'+
     subjectColorField(entry?entry.value:'','색상',false);
-  var readColor;
+  var readColor,back=function(){openPaletteSheet(pointer);};
   var form=openSheet(entry?'블록 색상 수정':'블록 색상 추가',body,function(fd){
     var value=readColor(),color=blockColor(value),name=(fd.get('colorName')||'').trim();
     if(value===null)return false;
@@ -2017,8 +2076,8 @@ function paletteColorForm(entry,pointer,trigger){
     if(!current)return formError('수정할 색상을 찾을 수 없어요.');
     current.value=value;current.name=name||color.swatch;
     if(!entry)S.blockPalette.push(current);
-  },entry?function(){S.blockPalette=S.blockPalette.filter(function(item){return item.id!==entry.id;});}:null,null,
-  {pointer:pointer,trigger:trigger,removePrompt:'팔레트에서 이 색상을 삭제할까요?'});
+  },entry?function(){S.blockPalette=S.blockPalette.filter(function(item){return item.id!==entry.id;});}:null,back,
+  {pointer:pointer,trigger:trigger,viewportSheet:true,backAction:'openPalette',afterDelete:back,removePrompt:'팔레트에서 이 색상을 삭제할까요?'});
   readColor=bindSubjectPalette(form,[]);
 }
 function paletteOrderSheet(pointer,trigger){
@@ -2035,13 +2094,15 @@ function paletteOrderSheet(pointer,trigger){
   var form=openSheet('블록 색상 순서 변경','<p class="note">손잡이를 끌거나 화살표로 옮길 수 있어요.</p><ol class="palette-order-list">'+rows+'</ol>'+
     '<span class="visually-hidden palette-order-status" role="status"></span>',function(fd){
     S.blockPalette=orderById(S.blockPalette,fd.getAll('paletteOrder'),function(entry){return entry.id;});
-  },null,null,{pointer:pointer,trigger:trigger,confirmLabel:'순서 저장'});
+  },null,function(){openPaletteSheet(pointer);},
+  {pointer:pointer,trigger:trigger,viewportSheet:true,backAction:'openPalette',confirmLabel:'순서 저장'});
   form.classList.add('palette-order-sheet');
 }
 function pickerField(label,type,name,value){
   return '<label class="fld"><span>'+label+'</span><span class="picker"><input type="'+type+'" name="'+name+'" value="'+esc(value)+'"></span></label>';
 }
 function reminderHint(){
+  if(!memberViewUid&&!alertReception.enabled)return '<div class="note">일정 알림이 꺼져 있어요. 설정에서 다시 켜면 저장한 시간에 알림을 받아요.</div>';
   if(alimtalkPhone.available)return '<div class="note">'+
     (alimtalkPhone.number?'한국 시간으로 알림톡을 보내요.':'카카오톡 알림을 받으려면 설정에서 휴대폰을 인증해 주세요.')+'</div>';
   if(!pushKey())return '<div class="note">카카오톡 알림톡을 준비 중이에요. 알림 시간은 미리 저장할 수 있어요.</div>';
@@ -3214,6 +3275,8 @@ var A={
   backSubjects:function(d,pointer){ui.subjectId=null;renderScreen(pointer);},
   addCategory:function(){categoryForm(null);},
   editCategory:function(d){var c=byId(studyCategories(),d.id);if(c)categoryForm(c);},
+  openPalette:function(d,pointer,trigger){openPaletteSheet(pointer,trigger);},
+  toggleAlertReception:toggleAlertReception,
   addPaletteColor:function(d,pointer,trigger){paletteColorForm(null,pointer,trigger);},
   orderPalette:function(d,pointer,trigger){paletteOrderSheet(pointer,trigger);},
   stepPaletteOrder:function(d,pointer,trigger){
@@ -3231,13 +3294,14 @@ var A={
   closeDay:function(d,pointer){closeDay(pointer);},
   deleteEntry:function(d,pointer,trigger){showEntryDelete(d.kind,d.id,pointer,trigger);},
   sheetDelete:function(d,pointer,trigger){
-    var form=trigger.form;
+    var form=trigger.form,afterDelete=sheetAfterDelete;
     if(!sheetDel||trigger.disabled||form.getAttribute('aria-busy')==='true'||!confirm(form.dataset.removePrompt||'삭제할까요?'))return;
     var result=sheetDel();
     function finish(value){
       if(value===false||!trigger.isConnected)return;
-      closeSheet(pointer);
+      if(!afterDelete)closeSheet(pointer);
       if(form.dataset.remote!=='true'){save();render();}
+      if(afterDelete)afterDelete();
     }
     if(result&&typeof result.then==='function'){
       var submit=form.querySelector('button[type="submit"]');

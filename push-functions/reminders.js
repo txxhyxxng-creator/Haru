@@ -19,7 +19,7 @@ function validSubscription(subscription) {
   }
 }
 
-function dueReminders(state, device, scheduledTime) {
+function dueReminders(state, device, scheduledTime, alertsStart = 0) {
   const reminders = new Map();
   if (!Array.isArray(state.items)) return [];
   let format;
@@ -35,7 +35,7 @@ function dueReminders(state, device, scheduledTime) {
   const started = device.startedAt?.toMillis() ?? Infinity;
   const last = Math.floor(scheduledTime / MINUTE) * MINUTE;
   for (let time = last; time > last - RETRY_MINUTES * MINUTE; time -= MINUTE) {
-    if (time + MINUTE <= started) break;
+    if (time + MINUTE <= started || time < alertsStart) break;
     const parts = Object.fromEntries(format.formatToParts(time).map(part => [part.type, part.value]));
     const date = `${parts.year}-${parts.month}-${parts.day}`;
     const minute = `${parts.hour}:${parts.minute}`;

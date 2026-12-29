@@ -9,6 +9,7 @@ const { HttpsError, onCall } = require('firebase-functions/v2/https');
 const { warn } = require('firebase-functions/logger');
 const webPush = require('web-push');
 const { dueReminders, validSubscription } = require('./reminders');
+const { scheduleAlertStart } = require('./alimtalk-changes');
 const admin = require('./admin');
 
 initializeApp();
@@ -73,13 +74,15 @@ exports.sendPlannerReminders = onSchedule({
   const devices = await user.collection('plannerPushDevices').get();
   if (devices.empty) return;
   const userDoc = await user.get();
+  const alertsStart = scheduleAlertStart(userDoc.data());
+  if (!Number.isFinite(alertsStart)) return;
   let state;
   try { state = JSON.parse(userDoc.get('json') || '{}') || {}; }
   catch { return; }
   for (const doc of devices.docs) {
     const device = doc.data();
     if (!validSubscription(device.subscription)) continue;
-    for (const reminder of dueReminders(state, device, time)) {
+    for (const reminder of dueReminders(state, device, time, alertsStart)) {
       if (!await deliver(doc.ref, device, reminder, vapidDetails)) break;
     }
   }

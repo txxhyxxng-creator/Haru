@@ -5,7 +5,7 @@ const { dayNumber } = require('./schedule');
 const { project: studyCatalog, isCatalogKind } = require('./study');
 const { phones, phoneAction } = require('./alimtalk-phone');
 const { addAssignment } = require('./alimtalk-jobs');
-const { markAlimtalkChange } = require('./alimtalk-changes');
+const { markAlimtalkChange, scheduleAlertStart } = require('./alimtalk-changes');
 const { settings: solapiSettings } = require('./solapi');
 
 const collections = { schedule: 'adminSchedule', notices: 'plannerNotices', audit: 'plannerAdminAudit', memberViews: 'plannerMemberViews' };
@@ -336,7 +336,8 @@ async function changeSchedule(db, uid, actor, data, operator, now, viewRef) {
     }
     const source = previous?.source || (existing ? 'member' : 'admin');
     const memberCanEdit = source === 'member' || (operator && !viewRef ? data.memberCanEdit === true : previous.memberCanEdit);
-    const notify = operation === 'create' && operator && /^([01]\d|2[0-3]):[0-5]\d$/.test(data.entry?.remindAt || '') &&
+    const notify = operation === 'create' && operator && Number.isFinite(scheduleAlertStart(accountSnap.data())) &&
+      /^([01]\d|2[0-3]):[0-5]\d$/.test(data.entry?.remindAt || '') &&
       (await tx.get(db.collection(phones).doc(uid))).exists;
     const adminNickname = notify ? nicknameOf((await tx.get(db.collection('users').doc(actor))).data()) : '';
     let catalog, customUnit;
@@ -445,7 +446,7 @@ async function saveMemberView(db, ref, actor, changes, now) {
     const updatedAt = Math.max(Date.now(), (Number(doc?.updatedAt) || 0) + 1);
     const json = JSON.stringify({ ...state, v: state.v || 1, updatedAt });
     if (Buffer.byteLength(json) > 1000000) invalid('저장 공간을 초과했어요.');
-    const notify = added.length && (await tx.get(db.collection(phones).doc(view.target))).exists;
+    const notify = added.length && Number.isFinite(scheduleAlertStart(doc)) && (await tx.get(db.collection(phones).doc(view.target))).exists;
     const adminNickname = notify ? nicknameOf((await tx.get(db.collection('users').doc(actor))).data()) : '';
     tx.set(account, { json, updatedAt }, { merge: true });
     if (saved.some(field => field === 'plans' || field === 'items' || field === 'done')) markAlimtalkChange(tx, db, view.target);

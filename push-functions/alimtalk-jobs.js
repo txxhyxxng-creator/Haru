@@ -4,7 +4,7 @@ const { createHash } = require('node:crypto');
 const { isScheduled } = require('./schedule');
 const { project } = require('./study');
 const { phones, attempts } = require('./alimtalk-phone');
-const { changes } = require('./alimtalk-changes');
+const { changes, scheduleAlertStart } = require('./alimtalk-changes');
 const { sendAlimtalk } = require('./solapi');
 
 const queue = 'plannerAlimtalkQueue';
@@ -35,7 +35,8 @@ function readState(data) {
 async function loadSchedule(db, uid, reader) {
   const user = db.collection('users').doc(uid);
   const [snapshot, phone] = await Promise.all([reader(user), reader(db.collection(phones).doc(uid))]);
-  if (!snapshot.exists || snapshot.get('deleting') || !phone.get('number')) return null;
+  const from = scheduleAlertStart(snapshot.data());
+  if (!snapshot.exists || snapshot.get('deleting') || !phone.get('number') || !Number.isFinite(from)) return null;
   const managed = await reader(user.collection('adminSchedule'));
   const state = readState(snapshot.data());
   const entries = new Map();
@@ -53,7 +54,7 @@ async function loadSchedule(db, uid, reader) {
       else put(record.kind, record.entry);
     }
   }
-  return { state, entries, records, phone: phone.data() };
+  return { state, entries, records, phone: phone.data(), notBefore: Math.max(from, phone.get('verifiedAt')) };
 }
 function koreaDate(time) {
   return new Date(time + koreaOffset).toISOString().slice(0, 10);
@@ -98,7 +99,7 @@ async function syncReminders(db, uid, from, marker) {
     const data = await loadSchedule(db, uid, target => tx.get(target));
     let runAt = Infinity;
     if (data) {
-      for (const record of data.entries.values()) runAt = Math.min(runAt, nextReminder(data.state, record, Math.max(from, data.phone.verifiedAt)));
+      for (const record of data.entries.values()) runAt = Math.min(runAt, nextReminder(data.state, record, Math.max(from, data.notBefore)));
     }
     if (!Number.isFinite(runAt)) {
       if (snapshot.exists) tx.delete(ref);
@@ -122,10 +123,12 @@ function planTitle(record, data) {
   const progress = entry.text || (entry.from === undefined ? entry.n : [entry.from, entry.to].filter(Boolean).join('~'));
   return (name + (progress ? ' · ' + progress : '')).replace(/\s+/g, ' ').trim().slice(0, 120);
 }
-async function deliverOnce(db, config, templateId, variables, phone, key, log, send) {
+async function deliverOnce(db, config, templateId, variables, phone, key, scheduledAt, log, send) {
   const ref = db.collection(deliveries).doc(hash(key));
+  const account = db.collection('users').doc(key[1]);
   const claimed = await db.runTransaction(async tx => {
-    if ((await tx.get(ref)).exists) return false;
+    const [delivery, user] = await Promise.all([tx.get(ref), tx.get(account)]);
+    if (delivery.exists || !user.exists || user.get('deleting') || scheduledAt < scheduleAlertStart(user.data())) return false;
     tx.create(ref, { status: 'sending', purgeAt: new Date(Date.now() + 7 * day) });
     return true;
   });
@@ -144,11 +147,11 @@ async function dispatchJob(db, config, doc, now, log, send = sendAlimtalk) {
     if (!config.assignmentTemplateId) return;
     const data = await loadSchedule(db, job.uid, ref => ref.get());
     const record = data?.entries.get(job.kind + '_' + job.id);
-    if (record && clock.test(record.entry.remindAt || '') && job.runAt >= data.phone.verifiedAt && now - job.runAt < 15 * minute) {
+    if (record && clock.test(record.entry.remindAt || '') && job.runAt >= data.notBefore && now - job.runAt < 15 * minute) {
       await deliverOnce(db, config, config.assignmentTemplateId, {
         '#{관리자닉네임}': job.adminNickname || '하루 관리자',
         '#{계획종류}': kinds[job.kind], '#{계획명}': planTitle(record, data), '#{일정}': assignmentDate(job.kind, record.entry)
-      }, data.phone.number, ['assignment', job.uid, job.kind, job.id], log, send);
+      }, data.phone.number, ['assignment', job.uid, job.kind, job.id], job.runAt, log, send);
     }
     await doc.ref.delete();
     return;
@@ -158,12 +161,12 @@ async function dispatchJob(db, config, doc, now, log, send = sendAlimtalk) {
   const data = await loadSchedule(db, job.uid, ref => ref.get());
   if (data) {
     for (const record of data.entries.values()) {
-      const due = nextReminder(data.state, record, Math.max(job.runAt, current - reminderGrace, data.phone.verifiedAt));
+      const due = nextReminder(data.state, record, Math.max(job.runAt, current - reminderGrace, data.notBefore));
       if (due > current) continue;
       const date = koreaDate(due);
       await deliverOnce(db, config, config.reminderTemplateId, {
         '#{계획명}': planTitle(record, data), '#{일정}': dateLabel(date), '#{시간}': record.entry.remindAt
-      }, data.phone.number, ['reminder', job.uid, record.kind, record.entry.id, date], log, send);
+      }, data.phone.number, ['reminder', job.uid, record.kind, record.entry.id, date], due, log, send);
     }
   }
   await syncReminders(db, job.uid, current + minute);
