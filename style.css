@@ -788,18 +788,13 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 }
 .timetable-track:last-child { border-right: 1px solid var(--line); }
 .timetable-track.current { background-color: #f7f9ff; }
-.timetable-empty { position: absolute; inset: 0; width: 100%; }
-.timetable-empty:focus-visible { outline-offset: -2px; }
 .timetable-block {
   position: absolute;
   top: min(calc(100% - 13px), calc(var(--slot-start) * var(--timetable-hour) + 1px));
   inset-inline: 2px;
   height: max(13px, calc(var(--slot-length) * var(--timetable-hour) - 2px));
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 2px;
+  display: grid;
+  place-items: center;
   padding-inline: 1px;
   overflow: hidden;
   border-top: 2px solid var(--slot-mark);
@@ -810,9 +805,6 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 }
 .timetable-block:focus-visible { z-index: 1; outline-offset: 0; }
 .timetable-block strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(.625rem, 2.65vw, .8125rem); letter-spacing: -.06em; }
-.timetable-block time { font-size: .625rem; font-variant-numeric: tabular-nums; }
-.timetable-block.compact time { display: none; }
-.timetable-hint { margin: 7px 0 0; color: var(--sub); font-size: .75rem; text-align: center; }
 .stats-reviews { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 14px; padding: 12px 14px; text-align: start; }
 .stats-reviews strong { flex: 1; }
 .stats-reviews > svg { flex: none; width: 16px; height: 16px; color: var(--sub); }

@@ -1219,20 +1219,18 @@ function viewTimetable(currentDay){
     var blocks=slots[day].sort(function(a,b){return a.start.localeCompare(b.start);}).map(function(entry){
       var start=timetableMinutes(entry.start),duration=timetableMinutes(entry.end)-start;
       var color=blockColor(entry.color)||BLOCK_COLORS.blue;
-      return '<button type="button" class="timetable-block'+(duration<60?' compact':'')+'" data-a="timetableEdit" data-id="'+esc(entry.id)+'" aria-haspopup="dialog"'+
+      return '<button type="button" class="timetable-block" data-a="timetableEdit" data-id="'+esc(entry.id)+'" aria-haspopup="dialog"'+
         ' aria-label="'+esc(WD[day]+'요일 '+entry.title+' '+entry.start+'~'+entry.end+' 수정')+'"'+
         ' style="--slot-start:'+((start-first*60)/60)+';--slot-length:'+(duration/60)+';--slot-fill:'+color.fill+';--slot-mark:'+color.swatch+'">'+
-        '<strong>'+esc(entry.title)+'</strong><time datetime="'+entry.start+'">'+entry.start+'</time></button>';
+        '<strong>'+esc(entry.title)+'</strong></button>';
     }).join('');
-    return '<div class="timetable-track'+(day===currentDay?' current':'')+'"><button type="button" class="timetable-empty" data-a="timetableAdd" data-day="'+day+'"'+
-      ' data-first="'+first+'" data-last="'+last+'" aria-haspopup="dialog" aria-label="'+WD[day]+'요일에 시간 추가"></button>'+blocks+'</div>';
+    return '<div class="timetable-track'+(day===currentDay?' current':'')+'">'+blocks+'</div>';
   }).join('');
   return '<section class="timetable" aria-labelledby="timetable-title">'+
     '<div class="timetable-head"><h2 id="timetable-title">주간 시간표 <small>매주 반복</small></h2>'+
     '<button type="button" class="link tint timetable-add" data-a="timetableAdd" aria-haspopup="dialog">'+icon('plus')+'시간 추가</button></div>'+
     '<div class="timetable-grid" style="--week-columns:'+days.length+';--hour-count:'+(last-first)+'">'+
-    '<span aria-hidden="true"></span>'+headers+'<div class="timetable-axis" aria-hidden="true">'+times+'</div>'+tracks+'</div>'+
-    '<p class="timetable-hint">빈 칸을 눌러 시간표를 추가할 수 있어요.</p></section>';
+    '<span aria-hidden="true"></span>'+headers+'<div class="timetable-axis" aria-hidden="true">'+times+'</div>'+tracks+'</div></section>';
 }
 function timetableForm(entry,pointer,trigger){
   var days=weekdays().map(function(day){
@@ -2949,14 +2947,8 @@ var A={
   weekShift:function(d){ui.date=addDays(ui.date,+d.n);render();},
   goToday:function(){ui.date=today();render();},
   todayScope:function(d){ui.todayScope=d.id;render();$('[data-a="todayScope"][aria-pressed="true"]').focus();},
-  timetableAdd:function(d,pointer,trigger,event){
-    var day=d.day===undefined?new Date().getDay():Number(d.day),start=9*60;
-    if(pointer&&d.first!==undefined){
-      var bounds=trigger.getBoundingClientRect(),first=Number(d.first),last=Number(d.last);
-      var offset=Math.floor((event.clientY-bounds.top)/bounds.height*(last-first)*2);
-      start=first*60+30*Math.max(0,Math.min(offset,(last-first)*2-1));
-    }
-    timetableForm({day:day,start:timetableClock(start),end:timetableClock(Math.min(start+60,1439))},pointer,trigger);
+  timetableAdd:function(d,pointer,trigger){
+    timetableForm({day:new Date().getDay(),start:'09:00',end:'10:00'},pointer,trigger);
   },
   timetableEdit:function(d,pointer,trigger){
     var entry=byId(S.timetable,d.id);
@@ -3372,7 +3364,7 @@ document.addEventListener('click',function(e){
   var el=e.target.closest('[data-a]');if(!el)return;
   var modal=topModal();
   if(modal&&(!modal.contains(el)||modal.classList.contains('sheet-closing')||modal.classList.contains('day-closing')))return;
-  var fn=A[el.dataset.a];if(fn)fn(el.dataset,e.detail>0||e.pointerType==='touch',el,e);
+  var fn=A[el.dataset.a];if(fn)fn(el.dataset,e.detail>0||e.pointerType==='touch',el);
 });
 document.addEventListener('focusin',function(e){if(!e.target.closest('.calendar-picker'))closeCalendarPicker();});
 document.addEventListener('keydown',function(e){
