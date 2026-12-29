@@ -1352,8 +1352,10 @@ function accountCard(user){
     '<div class="account-profile"><button class="hrow" data-a="editNickname"><span>닉네임</span><span class="r">'+(S.nickname?esc(S.nickname):'등록')+'</span>'+icon('right')+'</button>'+
     phoneRow()+'</div></section>';
 }
-function settingsPanel(title,mark,content,action){
-  return '<section class="panel settings-panel" data-mark="'+mark+'"><h2><span class="section-mark">'+icon(mark)+'</span><span>'+title+'</span>'+(action||'')+'</h2>'+content+'</section>';
+function weekStartSettings(){
+  return '<label class="panel settings-link"><span class="section-mark">'+icon('calendar')+'</span><span class="settings-label">한 주의 시작</span>'+
+    '<span class="settings-choice"><select data-c="weekStart"><option value="0">일요일</option><option value="1"'+(firstWeekday()?' selected':'')+
+    '>월요일</option></select>'+icon('down')+'</span></label>';
 }
 function blockPaletteSettings(){
   var swatches=S.blockPalette.slice(0,3).map(function(entry){
@@ -1361,37 +1363,23 @@ function blockPaletteSettings(){
     return color?'<i class="color-swatch" style="--swatch:'+color.swatch+'"></i>':'';
   }).join('');
   return '<button type="button" class="panel settings-link palette-settings-entry" data-a="openPalette" aria-haspopup="dialog" aria-label="블록 색상 관리">'+
-    '<span class="section-mark">'+icon('palette')+'</span><strong>블록 색상</strong>'+
+    '<span class="section-mark">'+icon('palette')+'</span><span class="settings-label">블록 색상</span>'+
     '<span class="palette-settings-preview" aria-hidden="true">'+swatches+'</span>'+icon('right')+'</button>';
-}
-function openPaletteSheet(pointer,trigger){
-  var options=S.blockPalette.map(function(entry){
-    var color=blockColor(entry.value);
-    if(!color)return '';
-    return '<button type="button" class="palette-setting-color" data-a="editPaletteColor" data-id="'+esc(entry.id)+'" aria-label="'+esc(entry.name)+' 색상 수정" aria-haspopup="dialog" style="--swatch:'+color.swatch+';--block-fill:'+color.fill+'">'+
-      '<span class="color-swatch" aria-hidden="true"></span><span>'+esc(entry.name)+'</span></button>';
-  }).join('');
-  var toolbar='<div class="palette-manage-tools"><button type="button" class="btn primary" data-a="addPaletteColor" aria-haspopup="dialog">'+icon('plus')+'색상 추가</button>'+
-    (S.blockPalette.length>1?'<button type="button" class="btn" data-a="orderPalette" aria-haspopup="dialog">'+icon('grip')+'순서 변경</button>':'')+'</div>';
-  openSheet('블록 색상 관리',toolbar+
-    (options?'<div class="palette-settings-grid">'+options+'</div>':'<div class="empty">저장한 색상이 없어요.</div>'),
-    null,null,null,{pointer:pointer,trigger:trigger,viewportSheet:true});
 }
 function alertSettings(){
   var enabled=alertReception.enabled;
-  var control='<button type="button" class="hrow alert-switch" data-a="toggleAlertReception" role="switch" aria-checked="'+enabled+'" aria-labelledby="alert-reception-label"'+
-    (alertReception.busy?' disabled aria-busy="true"':'')+'><span id="alert-reception-label">일정 알림 받기</span>'+
+  var control='<button type="button" class="panel settings-link alert-switch" data-a="toggleAlertReception" role="switch" aria-checked="'+enabled+'"'+
+    (alertReception.busy?' disabled aria-busy="true"':'')+'><span class="section-mark">'+icon('bell')+'</span><span class="settings-label">일정 알림 받기</span>'+
     '<span class="alert-switch-state" aria-hidden="true"><b>'+(alertReception.busy?'저장 중':enabled?'ON':'OFF')+'</b><i></i></span></button>';
-  return settingsPanel('알림','bell',control+(!alimtalkPhone.available&&pushKey()?pushSettings():''));
+  return control+(!alimtalkPhone.available&&pushKey()?'<div class="panel settings-device">'+pushSettings()+'</div>':'');
 }
 function viewSettings(){
   var admin=management.operator&&!memberView?'<a class="panel settings-link settings-admin" href="/admin"><span class="section-mark">'+icon('layers')+
-    '</span><strong>관리자 패널</strong>'+icon('right')+'</a>':'';
+    '</span><span class="settings-label">관리자 패널</span>'+icon('right')+'</a>':'';
   return '<div class="settings-page"><div class="head"><h1 class="tab-title">설정</h1></div>'+
-    (memberView?'':accountCard(fb.user))+'<div class="settings-grid">'+
-    settingsPanel('캘린더','today','<label class="hrow week-start"><span>한 주의 시작</span><select data-c="weekStart"><option value="0">일요일</option><option value="1"'+(firstWeekday()?' selected':'')+'>월요일</option></select></label>')+
-    blockPaletteSettings()+'</div>'+
-    (memberView?'':'<div class="settings-footer">'+alertSettings()+
+    (memberView?'':accountCard(fb.user))+'<div class="settings-list">'+
+    (memberView?'':alertSettings())+weekStartSettings()+blockPaletteSettings()+'</div>'+
+    (memberView?'':'<div class="settings-footer">'+
       '<div class="settings-actions" role="group" aria-label="계정 관리">'+
       '<button data-a="logout">'+icon('logout')+'로그아웃</button>'+
       '<button class="withdraw-link" data-a="askWithdrawal">'+icon('trash')+'회원 탈퇴</button></div>'+admin+'</div>')+'</div>';
@@ -1527,7 +1515,7 @@ function updateStudyClocks(){
 }
 setInterval(updateStudyClocks,1000);
 /* ---------- sheets & forms ---------- */
-var sheetDel=null,sheetAfterDelete=null,sheetTrigger=null,phoneCheck=null;
+var sheetDel=null,sheetTrigger=null,phoneCheck=null;
 var dayDate=null,dayContent='',dayPresentation=null;
 function topModal(){
   var sheet=$('#modal'),day=$('#day-modal');
@@ -1635,7 +1623,7 @@ function coverDay(covered,motion){
 function clearSheet(m){
   if(noticePhotoObserver){noticePhotoObserver.disconnect();noticePhotoObserver=null;}
   clearPhoneCheck();
-  m.hidden=true;m.innerHTML='';m.classList.remove('sheet-closing','sheet-over-day');sheetDel=null;sheetAfterDelete=null;
+  m.hidden=true;m.innerHTML='';m.classList.remove('sheet-closing','sheet-over-day');sheetDel=null;
   syncModalAccess();
   var target=sheetTrigger&&document.contains(sheetTrigger)?sheetTrigger:null;
   if(!target&&sheetTrigger&&ui.tab==='timetable'&&/^timetable/.test(sheetTrigger.dataset.a||'')){
@@ -1687,7 +1675,6 @@ function openSheet(title,body,onSubmit,onDelete,afterSave,presentation){
   var m=$('#modal'),active=document.activeElement;
   clearPhoneCheck();
   sheetDel=onDelete||null;
-  sheetAfterDelete=presentation&&presentation.afterDelete;
   var composer=presentation&&presentation.composer;
   var viewportSheet=presentation&&presentation.viewportSheet,anchored=composer||viewportSheet;
   var noticePopup=presentation&&presentation.noticePopup;
@@ -1700,12 +1687,9 @@ function openSheet(title,body,onSubmit,onDelete,afterSave,presentation){
   m.classList.toggle('sheet-over-day',!!dayDate);
   m.classList.remove('sheet-closing');
   var heading='<h3 id="sheetTitle" tabindex="-1"'+(composer?' class="visually-hidden"':'')+'>'+title+'</h3>';
-  if(presentation&&presentation.backAction){
-    heading='<div class="sheet-head-title"><button type="button" class="x" data-a="'+presentation.backAction+'" aria-label="뒤로">'+icon('left')+'</button>'+heading+'</div>';
-  }
   var close=noticePopup?'':'<button type="button" class="x" data-a="closeSheet" aria-label="닫기">'+icon('close')+'</button>';
   var confirmation=presentation&&presentation.confirmLabel;
-  var cancel=confirmation?'<button type="button" class="btn" data-a="'+(presentation.backAction||'closeSheet')+'">취소</button>':'';
+  var cancel=confirmation?'<button type="button" class="btn" data-a="closeSheet">취소</button>':'';
   var extra=onDelete?'<button type="button" class="btn danger" data-a="sheetDelete">삭제</button>':'';
   var foot=onSubmit&&!composer?'<div class="sheet-foot">'+cancel+extra+
     '<button type="submit" class="btn '+(confirmation&&presentation.destructive?'danger':'primary')+'">'+(confirmation||'저장')+'</button></div>':'';
@@ -1924,7 +1908,7 @@ function subjectColorField(key,label,showSaved){
     var choice=blockColor(entry.value);
     return choice?paletteSwatch('savedSubjectColor',entry.value,choice.swatch,key===entry.value,entry.name):'';
   }).join('');
-  return '<fieldset class="color-field subject-palette"><legend>'+esc(label||'블록 색상')+'</legend>'+
+  return '<fieldset class="color-field subject-palette"><legend'+(showSaved===false?' class="visually-hidden"':'')+'>'+esc(label||'블록 색상')+'</legend>'+
     '<input type="hidden" name="blockColor" value="'+(color?esc(key):'')+'">'+
     '<p class="palette-caption" id="usedColorsTitle">사용 중인 색상</p>'+
     '<div class="palette-used" role="group" aria-labelledby="usedColorsTitle">'+
@@ -1962,7 +1946,6 @@ function bindSubjectPalette(form,subjects){
   var spectrum=editor.querySelector('.color-spectrum'),hue=editor.querySelector('input[type=range]');
   var error=editor.querySelector('.form-error'),sample=editor.querySelector('.custom-sample');
   var assigned=(subjects||studyCatalog().subjects).map(function(s){return s.color;}),color,edited=false;
-  form.classList.add('subject-sheet');
   function renderUsed(){
     var seen={},swatches=paletteSwatch('usedSubjectColor','','',!selected.value);
     [selected.value].concat(assigned).forEach(function(key){
@@ -2056,44 +2039,91 @@ function bindSubjectPalette(form,subjects){
   });
   return function(){return editor.hidden||!edited?selected.value:readCode();};
 }
-function paletteColorForm(entry,pointer,trigger){
-  var body='<label class="fld"><span>색상 이름 (선택)</span><input name="colorName" maxlength="20" value="'+esc(entry&&entry.name)+'" placeholder="예: 민법 보라"></label>'+
-    subjectColorField(entry?entry.value:'','색상',false);
-  var readColor,back=function(){openPaletteSheet(pointer);};
-  var form=openSheet(entry?'블록 색상 수정':'블록 색상 추가',body,function(fd){
-    var value=readColor(),color=blockColor(value),name=(fd.get('colorName')||'').trim();
-    if(value===null)return false;
-    if(!color)return formError('추가할 색상을 골라 주세요.');
-    if(name.length>20)return formError('색상 이름을 20자 이내로 입력해 주세요.');
-    if(S.blockPalette.some(function(item){
-      var saved=blockColor(item.value);
-      return (!entry||entry.id!==item.id)&&saved&&saved.swatch===color.swatch;
-    }))return formError('이미 팔레트에 있는 색상이에요.');
-    var current=entry?byId(S.blockPalette,entry.id):{id:uid()};
-    if(!current)return formError('수정할 색상을 찾을 수 없어요.');
-    current.value=value;current.name=name||color.swatch;
-    if(!entry)S.blockPalette.push(current);
-  },entry?function(){S.blockPalette=S.blockPalette.filter(function(item){return item.id!==entry.id;});}:null,back,
-  {pointer:pointer,trigger:trigger,viewportSheet:true,backAction:'openPalette',afterDelete:back,removePrompt:'팔레트에서 이 색상을 삭제할까요?'});
-  readColor=bindSubjectPalette(form,[]);
-}
-function paletteOrderSheet(pointer,trigger){
-  if(S.blockPalette.length<2)return;
-  var rows=S.blockPalette.map(function(entry,index){
+function paletteManagerRows(){
+  return S.blockPalette.map(function(entry,index){
     var color=blockColor(entry.value),name=esc(entry.name);
     return '<li class="palette-order-row" data-palette-id="'+esc(entry.id)+'"'+(color?' style="--swatch:'+color.swatch+';--block-fill:'+color.fill+'"':'')+'>'+
-      '<input type="hidden" name="paletteOrder" value="'+esc(entry.id)+'">'+
-      '<button type="button" class="palette-order-handle" aria-label="'+name+' 순서 변경" title="끌어서 이동">'+icon('grip')+'</button>'+
-      '<span class="color-swatch" aria-hidden="true"></span><span class="palette-order-name">'+name+'</span>'+
+      '<button type="button" class="palette-order-handle" aria-label="'+name+' 순서 변경" title="끌어서 이동"'+(S.blockPalette.length<2?' disabled':'')+'>'+icon('grip')+'</button>'+
+      '<button type="button" class="palette-edit-color" data-palette-edit="'+esc(entry.id)+'" aria-label="'+name+' 색상 수정" aria-expanded="false" aria-controls="paletteColorEditor">'+
+      '<span class="color-swatch" aria-hidden="true"></span><span class="palette-order-name">'+name+'</span>'+icon('edit')+'</button>'+
       '<button type="button" data-a="stepPaletteOrder" data-direction="up" aria-label="'+name+' 위로 이동"'+(!index?' disabled':'')+'>'+icon('up')+'</button>'+
       '<button type="button" data-a="stepPaletteOrder" data-direction="down" aria-label="'+name+' 아래로 이동"'+(index===S.blockPalette.length-1?' disabled':'')+'>'+icon('down')+'</button></li>';
   }).join('');
-  var form=openSheet('블록 색상 순서 변경','<p class="note">손잡이를 끌거나 화살표로 옮길 수 있어요.</p><ol class="palette-order-list">'+rows+'</ol>'+
-    '<span class="visually-hidden palette-order-status" role="status"></span>',function(fd){
-    S.blockPalette=orderById(S.blockPalette,fd.getAll('paletteOrder'),function(entry){return entry.id;});
-  },null,function(){openPaletteSheet(pointer);},
-  {pointer:pointer,trigger:trigger,viewportSheet:true,backAction:'openPalette',confirmLabel:'순서 저장'});
+}
+function openPaletteSheet(pointer,trigger){
+  var form=openSheet('블록 색상 관리',
+    '<div class="palette-manage-tools"><button type="button" class="btn" data-palette-edit="" aria-expanded="false" aria-controls="paletteColorEditor">'+icon('plus')+'색상 추가</button></div>'+
+    '<section class="palette-color-editor" id="paletteColorEditor" aria-labelledby="paletteEditorTitle" hidden></section>'+
+    '<div><ol class="palette-order-list" aria-label="블록 색상 목록"></ol><p class="empty palette-empty" hidden>저장한 색상이 없어요.</p>'+
+    '<span class="visually-hidden palette-order-status" role="status"></span></div>',
+    null,null,null,{pointer:pointer,trigger:trigger,viewportSheet:true});
   form.classList.add('palette-order-sheet');
+  var list=form.querySelector('.palette-order-list'),editor=form.querySelector('.palette-color-editor');
+  var toolbar=form.querySelector('.palette-manage-tools'),add=toolbar.querySelector('button'),selectedId=null,readColor;
+  function refreshColors(){
+    list.innerHTML=paletteManagerRows();
+    form.querySelector('.palette-empty').hidden=!!S.blockPalette.length;
+  }
+  function editButton(id){
+    return Array.prototype.find.call(list.querySelectorAll('[data-palette-edit]'),function(button){return button.dataset.paletteEdit===id;})||add;
+  }
+  function closeEditor(focusId){
+    editButton(selectedId).setAttribute('aria-expanded','false');
+    selectedId=null;editor.hidden=true;editor.innerHTML='';toolbar.hidden=false;
+    editButton(focusId).focus();
+  }
+  function showEditor(id){
+    var entry=id?byId(S.blockPalette,id):null;
+    if(id&&!entry)return;
+    editButton(selectedId).setAttribute('aria-expanded','false');
+    selectedId=id;editButton(id).setAttribute('aria-expanded','true');
+    editor.innerHTML='<h4 id="paletteEditorTitle" tabindex="-1">'+(entry?'색상 수정':'색상 추가')+'</h4>'+
+      '<label class="fld"><span>색상 이름 (선택)</span><input name="colorName" maxlength="20" value="'+esc(entry&&entry.name)+'" placeholder="예: 민법 보라"></label>'+
+      subjectColorField(entry?entry.value:'','색상',false)+'<div id="formError" class="form-error" tabindex="-1" hidden></div>'+
+      '<div class="palette-editor-actions">'+(entry?'<button class="btn danger" type="button" data-palette-delete>삭제</button>':'')+
+      '<button class="btn" type="button" data-palette-cancel>취소</button><button class="btn primary" type="submit">저장</button></div>';
+    toolbar.hidden=true;editor.hidden=false;
+    readColor=bindSubjectPalette(form,[]);
+    form.scrollTop=0;
+    editor.querySelector('h4').focus({preventScroll:true});
+    animateUi(editor,[{opacity:.55,transform:'translateY(-4px)'},{opacity:1,transform:'translateY(0)'}],160);
+  }
+  function savePalette(focusId){
+    save();render();refreshColors();closeEditor(focusId);
+  }
+  form.addEventListener('click',function(e){
+    var edit=e.target.closest('[data-palette-edit]');
+    if(edit){
+      var id=edit.dataset.paletteEdit;
+      if(selectedId===id)closeEditor(id);else showEditor(id);
+    }else if(e.target.closest('[data-palette-cancel]'))closeEditor(selectedId);
+    else if(e.target.closest('[data-palette-delete]')&&selectedId&&confirm('팔레트에서 이 색상을 삭제할까요?')){
+      S.blockPalette=S.blockPalette.filter(function(entry){return entry.id!==selectedId;});
+      savePalette('');
+    }
+  });
+  form.addEventListener('keydown',function(e){
+    if(e.key==='Escape'&&selectedId!==null){e.stopPropagation();closeEditor(selectedId);}
+  });
+  editor.addEventListener('input',function(){editor.querySelector('#formError').hidden=true;});
+  form.addEventListener('submit',function(e){
+    if(selectedId===null||$('#modal').classList.contains('sheet-closing'))return;
+    $('#formError').hidden=true;
+    var value=readColor(),color=blockColor(value),name=form.elements.colorName.value.trim();
+    if(value===null)return;
+    if(!color)return formError('색상을 골라 주세요.');
+    if(name.length>20)return formError('색상 이름을 20자 이내로 입력해 주세요.');
+    if(S.blockPalette.some(function(item){
+      var saved=blockColor(item.value);
+      return item.id!==selectedId&&saved&&saved.swatch===color.swatch;
+    }))return formError('이미 팔레트에 있는 색상이에요.');
+    var current=selectedId?byId(S.blockPalette,selectedId):{id:uid()};
+    if(!current)return formError('수정할 색상을 찾을 수 없어요.');
+    current.value=value;current.name=name||color.swatch;
+    if(!selectedId)S.blockPalette.push(current);
+    savePalette(current.id);
+  });
+  refreshColors();
 }
 function pickerField(label,type,name,value){
   return '<label class="fld"><span>'+label+'</span><span class="picker"><input type="'+type+'" name="'+name+'" value="'+esc(value)+'"></span></label>';
@@ -2660,7 +2690,9 @@ function subjectForm(s,categoryId,planOptions){
     ui.subjectId=null;
   }:null,planOptions?function(saved){planOptions.subjectId=saved.id;planForm(null,planOptions);}:null,
   planOptions&&planOptions.pointer!==undefined?{pointer:planOptions.pointer,trigger:planOptions.trigger}:null);
-  readColor=bindSubjectPalette($('#modal form'));
+  var form=$('#modal form');
+  form.classList.add('subject-sheet');
+  readColor=bindSubjectPalette(form);
 }
 function categoryForm(c){
   if(c&&!editableStudy(c))return;
@@ -2762,6 +2794,9 @@ function moveOrderTile(tile,target){
     });
     var position=Array.prototype.indexOf.call(list.children,tile)+1;
     list.parentNode.querySelector('.palette-order-status').textContent=tile.querySelector('.palette-order-name').textContent+' '+position+'번째';
+    var order=Array.prototype.map.call(list.children,orderTileId);
+    S.blockPalette=orderById(S.blockPalette,order,function(entry){return entry.id;});
+    save();render();
     tile.querySelector('.palette-order-handle').focus({preventScroll:true});
   }else if(tile.dataset.subjectId)moveSubject(orderTileId(tile),orderTileId(target));
   else moveTodayTask(orderTileId(tile),orderTileId(target),tile.dataset.kind,tile.dataset.date);
@@ -3274,15 +3309,9 @@ var A={
   editCategory:function(d){var c=byId(studyCategories(),d.id);if(c)categoryForm(c);},
   openPalette:function(d,pointer,trigger){openPaletteSheet(pointer,trigger);},
   toggleAlertReception:toggleAlertReception,
-  addPaletteColor:function(d,pointer,trigger){paletteColorForm(null,pointer,trigger);},
-  orderPalette:function(d,pointer,trigger){paletteOrderSheet(pointer,trigger);},
   stepPaletteOrder:function(d,pointer,trigger){
     var tile=trigger.closest('.palette-order-row'),target=d.direction==='up'?tile.previousElementSibling:tile.nextElementSibling;
     if(target)moveOrderTile(tile,target);
-  },
-  editPaletteColor:function(d,pointer,trigger){
-    var entry=byId(S.blockPalette,d.id);
-    if(entry)paletteColorForm(entry,pointer,trigger);
   },
   closeSheet:function(d,pointer,trigger){
     if(trigger&&trigger.classList.contains('sheet-bg')&&closePlanPicker($('#modal form'),pointer))return;
@@ -3291,14 +3320,13 @@ var A={
   closeDay:function(d,pointer){closeDay(pointer);},
   deleteEntry:function(d,pointer,trigger){showEntryDelete(d.kind,d.id,pointer,trigger);},
   sheetDelete:function(d,pointer,trigger){
-    var form=trigger.form,afterDelete=sheetAfterDelete;
+    var form=trigger.form;
     if(!sheetDel||trigger.disabled||form.getAttribute('aria-busy')==='true'||!confirm(form.dataset.removePrompt||'삭제할까요?'))return;
     var result=sheetDel();
     function finish(value){
       if(value===false||!trigger.isConnected)return;
-      if(!afterDelete)closeSheet(pointer);
+      closeSheet(pointer);
       if(form.dataset.remote!=='true'){save();render();}
-      if(afterDelete)afterDelete();
     }
     if(result&&typeof result.then==='function'){
       var submit=form.querySelector('button[type="submit"]');
