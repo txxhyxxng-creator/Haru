@@ -1238,8 +1238,8 @@ function timetableForm(entry,pointer,trigger){
   }).join('');
   var body='<label class="fld"><span>제목</span><input name="title" type="text" maxlength="80" placeholder="예: 인강 듣기" value="'+esc(entry.title)+'" required></label>'+
     '<fieldset class="fld timetable-days"><legend>요일</legend><div class="days">'+days+'</div></fieldset>'+
-    '<div class="timetable-times"><label class="fld"><span>시작 시간</span><input type="time" name="start" value="'+entry.start+'" required></label>'+
-    '<span aria-hidden="true">–</span><label class="fld"><span>종료 시간</span><input type="time" name="end" value="'+entry.end+'" required></label></div>'+
+    '<div class="timetable-times">'+pickerField('시작 시간','time','start',entry.start,true)+
+    '<span aria-hidden="true">–</span>'+pickerField('종료 시간','time','end',entry.end,true)+'</div>'+
     '<details class="timetable-colors"><summary>'+icon('palette')+'블록 색상'+icon('down')+'</summary>'+blockColorField(entry.color)+'</details>';
   openSheet(entry.id?'시간표 수정':'시간표 추가',body,function(fd){
     var title=fd.get('title').trim(),day=Number(fd.get('day')),start=fd.get('start'),end=fd.get('end');
@@ -2050,8 +2050,8 @@ function paletteOrderSheet(pointer,trigger){
   },null,null,{pointer:pointer,trigger:trigger,confirmLabel:'순서 저장'});
   form.classList.add('palette-order-sheet');
 }
-function pickerField(label,type,name,value){
-  return '<label class="fld"><span>'+label+'</span><span class="picker"><input type="'+type+'" name="'+name+'" value="'+esc(value)+'"></span></label>';
+function pickerField(label,type,name,value,required){
+  return '<label class="fld"><span>'+label+'</span><span class="picker"><input type="'+type+'" name="'+name+'" value="'+esc(value)+'"'+(required?' required':'')+'></span></label>';
 }
 function reminderHint(){
   if(alimtalkPhone.available)return '<div class="note">'+
