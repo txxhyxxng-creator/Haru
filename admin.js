@@ -6,7 +6,7 @@
   var scheduleMarks = { plan: 'subjects', todo: 'task', routine: 'repeat' };
   var operations = { create: '추가', edit: '수정', remove: '삭제', save: '게시', unpublish: '게시 내림', open: '열기', close: '종료', complete: '완료 변경' };
   var fieldLabels = { categories: '카테고리', subjects: '과목', customUnits: '진도 단위', items: '생활 계획·루틴', plans: '공부 계획',
-    done: '완료 체크', weekStart: '한 주의 시작', calendarView: '캘린더 범위', calendarLayout: '주간·월간 보기',
+    done: '완료 체크', weekStart: '한 주의 시작', calendarView: '캘린더 범위', calendarLayout: '캘린더 화면', studyTime: '공부 시간',
     taskOrder: '계획 순서', routineOrder: '루틴 순서', subjectOrder: '과목 순서', timetable: '주간 시간표' };
   var photoLimit = 3;
   var photoBytes = 450 * 1024;

@@ -21,7 +21,7 @@ const studyRecordKinds = ['category', 'subject', 'unit'];
 const icons = ['walk', 'dumbbell', 'drop', 'pill', 'subjects', 'sun', 'moon', 'leaf', 'broom', 'meal', 'clock'];
 const colors = ['blue', 'sky', 'mint', 'violet', 'pink', 'peach', 'yellow'];
 const stateLists = ['categories', 'subjects', 'customUnits', 'items', 'plans', 'reviews', 'timetable', 'blockPalette'];
-const memberFields = [...stateLists, 'done', 'weekStart', 'calendarView', 'calendarLayout', 'taskOrder', 'routineOrder', 'subjectOrder'];
+const memberFields = [...stateLists, 'done', 'weekStart', 'calendarView', 'calendarLayout', 'studyTime', 'taskOrder', 'routineOrder', 'subjectOrder'];
 const memberViewMs = 30 * 60 * 1000;
 
 class HttpsError extends Error {
@@ -381,7 +381,14 @@ function safeMemberField(field, value) {
   if (field === 'routineOrder' || field === 'subjectOrder') return Array.isArray(value) && value.every(id => typeof id === 'string');
   if (field === 'weekStart') return value === 0 || value === 1;
   if (field === 'calendarView') return ['all', 'study', 'life'].includes(value);
-  if (field === 'calendarLayout') return value === 'week' || value === 'month';
+  if (field === 'calendarLayout') return ['schedule', 'studyTime', 'week', 'month'].includes(value);
+  if (field === 'studyTime') {
+    const isDuration = ms => Number.isSafeInteger(ms) && ms >= 0;
+    const timer = value?.timer;
+    return object && value.days && typeof value.days === 'object' && !Array.isArray(value.days) &&
+      Object.entries(value.days).every(([day, ms]) => /^\d{4}-\d{2}-\d{2}$/.test(day) && isDuration(ms)) &&
+      (timer === null || (timer && isDuration(timer.elapsed) && (timer.runningSince === null || isDuration(timer.runningSince))));
+  }
   return object;
 }
 async function openMemberView(db, member, actor, now) {

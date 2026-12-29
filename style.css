@@ -605,7 +605,7 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .subj .t { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 1.0625rem; font-weight: 650; overflow-wrap: anywhere; }
 .subj .t small { max-width: 51%; text-align: right; font-size: .8125rem; color: var(--accent-ink); }
 .subj .m { font-size: .875rem; color: var(--sub); margin-top: 6px; }
-.calendar-head, .plan-calendar, .calendar-week, .calendar-view-tools { max-width: 648px; margin-inline: auto; }
+.calendar-head, .plan-calendar, .study-timer-card, .calendar-view-tools { max-width: 648px; margin-inline: auto; }
 .calendar-picker { position: relative; }
 .calendar-picker .tab-title button { display: flex; align-items: center; gap: 4px; min-height: 44px; border-radius: 9px; text-align: left; white-space: nowrap; }
 .calendar-picker .tab-title button svg { width: 15px; height: 15px; margin-top: 3px; color: var(--accent-ink); transition: transform 155ms var(--ease-out); }
@@ -621,21 +621,24 @@ body[data-today-scope] #tabbar button[aria-current="page"] { color: var(--today-
 .calendar-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 14px; background: white; }
 .calendar-layout button { min-width: 64px; min-height: 44px; padding: 0 11px; border-radius: 10px; color: var(--sub); font-size: .875rem; font-weight: 700; }
 .calendar-layout [aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-soft); }
-.calendar-week { min-width: 0; border: 1px solid var(--line); border-radius: var(--panel-radius); background: white; box-shadow: var(--panel-shadow); }
-.calendar-week-toolbar { display: grid; grid-template-columns: 44px minmax(0,1fr) 44px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--line); }
-.calendar-week-toolbar h2 { justify-content: center; min-width: 0; margin: 0; font-size: clamp(.79rem, 3.75vw, 1.0625rem); text-align: center; overflow-wrap: anywhere; }
-.calendar-week-toolbar button, .calendar-week-day .plan-add { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: var(--accent-ink); }
-.calendar-week-toolbar svg, .calendar-week-day .plan-add svg { width: 17px; height: 17px; }
-.calendar-week-day { min-width: 0; padding: 5px 10px; }
-.calendar-week-day + .calendar-week-day { border-top: 1px solid var(--line); }
-.calendar-week-day-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.calendar-week-date { min-height: 44px; padding: 0 7px; border-radius: 10px; color: var(--sub); font-size: .875rem; font-weight: 750; text-align: start; }
-.calendar-week-day[data-weekday="0"] .calendar-week-date { color: var(--danger); }
-.calendar-week-day[data-weekday="6"] .calendar-week-date { color: var(--accent-ink); }
-.calendar-week-date[aria-current="date"] { color: var(--accent-ink); background: var(--accent-soft); }
-.calendar-week-day .plan-add { background: var(--surface); flex: none; }
-.calendar-week-entries { display: grid; gap: 5px; padding: 2px 0 5px; }
-.calendar-week-entries .row { margin: 0; }
+.study-timer-card { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: center; margin-bottom: 12px; padding: 10px 12px; border: 1px solid #dce5fa; border-radius: 17px; background: #edf2ff; }
+.study-timer-copy { display: grid; min-width: 0; color: var(--accent-ink); }
+.study-timer-copy span { font-size: .8125rem; font-weight: 750; }
+.study-timer-copy strong { font-size: clamp(1.28rem,6.3vw,1.85rem); font-variant-numeric: tabular-nums; line-height: 1.16; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.study-timer-controls { display: flex; gap: 5px; }
+.study-timer-controls .btn { min-height: 44px; padding-inline: 11px; border-radius: 11px; font-size: .875rem; white-space: nowrap; }
+.study-timer-controls .btn:not(.primary) { background: white; }
+.study-calendar-days { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 2px; }
+.study-calendar-day { min-width: 0; min-height: 53px; display: grid; justify-items: center; align-content: start; gap: 1px; padding: 3px 0; border-radius: 10px; color: var(--weekend-color, var(--text)); }
+.study-calendar-day > span { display: grid; min-width: 25px; min-height: 24px; place-items: center; border-radius: 8px; font-size: .8125rem; font-weight: 700; }
+.study-calendar-day[aria-pressed="true"] { background: #f2f5ff; box-shadow: inset 0 0 0 1px #e0e8fc; }
+.study-calendar-day[aria-current="date"] > span { color: white; background: var(--accent-ink); }
+.study-calendar-day small { max-width: 100%; padding: 2px 3px; border-radius: 6px; color: var(--accent-ink); background: var(--accent-soft); font-size: clamp(.59rem,2.5vw,.75rem); font-weight: 700; line-height: 1.12; font-variant-numeric: tabular-nums; }
+.study-month-total { display: flex; justify-content: space-between; gap: 6px; margin-top: 8px; padding: 10px 4px 2px; border-top: 1px solid var(--line); color: var(--sub); font-size: .875rem; }
+.study-month-total strong { color: var(--accent-ink); }
+.study-day-total { display: flex; align-items: center; gap: 10px; padding: 12px; margin-top: 6px; border-radius: 14px; background: var(--surface); }
+.study-day-total > div { display: grid; color: var(--sub); font-size: .8125rem; }
+.study-day-total strong { color: var(--accent-ink); font-size: 1.2rem; }
 .review-list-link { margin-top: 8px; padding-inline: 8px; }
 .plan-transfer { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: start; gap: 9px; max-width: 648px; margin: 0 auto 12px; padding: 12px 13px; border: 1px solid #dce5fa; border-radius: 17px; background: #edf2ff; }
 .plan-transfer > .section-mark { background: white; }
@@ -910,7 +913,7 @@ button.hrow .r { margin-inline-start: auto; }
   .menu button:hover { background: var(--accent-soft); }
   .menu .menu-danger:hover, .btn.danger:hover { background: var(--danger-hover); }
   .plan-more:hover, .plan-transfer .link:hover { background: rgba(255,255,255,.76); }
-  .calendar-reviews:hover, .calendar-week-toolbar button:hover, .calendar-week-day .plan-add:hover { background: var(--accent-soft); }
+  .calendar-reviews:hover, .study-calendar-day:hover { background: var(--accent-soft); }
   .calendar-options button:not([aria-pressed="true"]):hover { background: var(--surface); }
   .plan-toolbar button:hover, .plan-day:not([aria-pressed="true"]):hover .plan-day-number { background: var(--surface); }
   .plan-toolbar .plan-add:hover { background: #dfe7ff; }
