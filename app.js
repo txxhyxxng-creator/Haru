@@ -1389,6 +1389,7 @@ function showLaunch(app,tabbar){
 }
 function render(){
   var app=$('#app'),tb=$('#tabbar'),body=document.body;
+  renderStudyMiniTimer(false);
   var profilePending=fb.user&&!memberViewUid&&needsProfile();
   showMemberViewStatus();
   if(fb.checked&&!fb.loading&&fb.user&&!fb.deleting&&!fb.withdrawing&&!profilePending&&ui.tab==='today')body.dataset.todayScope=ui.todayScope;
@@ -1442,6 +1443,7 @@ function render(){
       tb.style.setProperty('--active-tab',i);
     }else b.removeAttribute('aria-current');
   });
+  renderStudyMiniTimer(true);
   renderDay();renderReviewWeek($('#reviewWeek'));showOpeningNotice();
 }
 var screenMotion;
@@ -1452,10 +1454,27 @@ function renderScreen(pointer){
     {opacity:.91,transform:'translateY(5px)'},{opacity:1,transform:'translateY(0)'}
   ],170);
 }
-setInterval(function(){
-  var clock=$('#studyClock');
-  if(clock&&S.studyTime.timer)clock.textContent=studyClockText(elapsedStudyTime(S.studyTime.timer,Date.now()));
-},1000);
+function renderStudyMiniTimer(active){
+  var mini=$('#studyMiniTimer'),timer=S.studyTime.timer;
+  var show=Boolean(active&&timer&&!$('#studyClock'));
+  mini.hidden=!show;
+  document.body.classList.toggle('study-mini-visible',show);
+  if(show){
+    var paused=timer.runningSince===null;
+    mini.querySelector('.study-mini-label').textContent=paused?'일시정지':'공부 중';
+    mini.setAttribute('aria-label',paused?'일시정지된 공부 타이머 열기':'공부 타이머 열기');
+    updateStudyClocks();
+  }
+}
+function updateStudyClocks(){
+  var timer=S.studyTime.timer;
+  if(!timer)return;
+  var clock=$('#studyClock')||$('#studyMiniTimer:not([hidden]) #studyMiniClock');
+  if(!clock)return;
+  var text=studyClockText(elapsedStudyTime(timer,Date.now()));
+  if(clock.textContent!==text)clock.textContent=text;
+}
+setInterval(updateStudyClocks,1000);
 /* ---------- sheets & forms ---------- */
 var sheetDel=null,sheetTrigger=null,phoneCheck=null;
 var dayDate=null,dayContent='',dayPresentation=null;
@@ -1467,7 +1486,7 @@ function syncModalAccess(){
   var day=$('#day-modal'),sheet=$('#modal'),active=topModal(),dialog=day.querySelector('.day-dialog');
   day.toggleAttribute('inert',!sheet.hidden);
   if(dialog)dialog.setAttribute('aria-modal',String(sheet.hidden));
-  ['#app','#tabbar','#member-view-banner'].forEach(function(selector){
+  ['#app','#tabbar','#studyMiniTimer','#member-view-banner'].forEach(function(selector){
     var region=$(selector);if(region)region.toggleAttribute('inert',!!active);
   });
   document.body.classList.toggle('sheet-open',!!active);
@@ -3108,13 +3127,42 @@ var A={
     $('[data-a="studyTimerToggle"]').focus({preventScroll:true});
     toast('공부 시간을 저장했어요.');
   },
+  openStudyTimer:function(d,pointer){
+    if(!S.studyTime.timer)return;
+    ui.tab='subjects';ui.studyManage=false;ui.subjectId=null;ui.planTransfer=null;
+    if(S.calendarLayout!=='studyTime'){S.calendarLayout='studyTime';save();}
+    window.scrollTo(0,0);renderScreen(pointer);
+    $('[data-a="studyTimerToggle"]').focus({preventScroll:true});
+  },
   studyDay:function(d,pointer){
     if(!validPlanDate(d.date))return;
     switchPlanDate(d.date,pointer);
-    var trigger=$('[data-a="studyDay"][data-date="'+d.date+'"]'),ms=studyTimeOn(d.date);
-    openSheet(dateLabel(d.date),'<div class="study-day-total"><span class="section-mark">'+icon('clock')+'</span>'+
-      '<div><span>공부 시간</span><strong>'+studyDuration(ms,false)+'</strong></div></div>',null,null,null,
-    {pointer:pointer,trigger:trigger});
+    var date=d.date,trigger=$('[data-a="studyDay"][data-date="'+date+'"]');
+    var ms=studyTimeOn(date),minutes=Math.floor(ms/60000);
+    var total='<div class="study-day-total"><span class="section-mark">'+icon('clock')+'</span>'+
+      '<div><span>저장된 공부 시간</span><strong>'+studyDuration(ms,false)+'</strong></div></div>';
+    var fields='<div class="study-day-fields"><label class="fld"><span>시간</span>'+
+      '<input type="number" name="hours" inputmode="numeric" min="0" step="1" value="'+Math.floor(minutes/60)+'"></label>'+
+      '<label class="fld"><span>분</span><input type="number" name="minutes" inputmode="numeric" min="0" max="59" step="1" value="'+(minutes%60)+'"></label></div>';
+    function recordChanged(){
+      return studyTimeOn(date)!==ms;
+    }
+    var form=openSheet(dateLabel(date),total+fields,function(fd){
+      var hours=Number(fd.get('hours')),rest=Number(fd.get('minutes'));
+      var newMinutes=hours*60+rest,next=newMinutes*60000;
+      if(form.elements.hours.validity.badInput||form.elements.minutes.validity.badInput||
+        !Number.isInteger(hours)||hours<0||!Number.isInteger(rest)||rest<0||rest>59||!Number.isSafeInteger(next)){
+        return formError('시간은 0 이상의 정수로, 분은 0~59로 입력해 주세요.');
+      }
+      if(newMinutes===minutes)return;
+      if(recordChanged())return formError('공부 시간이 변경됐어요. 날짜를 다시 열어 주세요.');
+      if(next)S.studyTime.days[date]=next;else delete S.studyTime.days[date];
+      toast('공부 시간을 저장했어요.');
+    },ms?function(){
+      if(recordChanged())return formError('공부 시간이 변경됐어요. 날짜를 다시 열어 주세요.');
+      delete S.studyTime.days[date];
+      toast('공부 시간을 삭제했어요.');
+    }:null,null,{pointer:pointer,trigger:trigger,viewportSheet:true,removePrompt:'이날의 공부 시간을 삭제할까요?'});
   },
   addCalendarEntry:function(d,pointer,trigger){
     var options={date:d.date,endDate:d.endDate,pointer:pointer,trigger:trigger};
@@ -3469,5 +3517,6 @@ if('serviceWorker' in navigator){
   });
 }
 Array.prototype.forEach.call($('#tabbar').querySelectorAll('button'),function(b){b.querySelector('.ti').innerHTML=icon(b.dataset.tab==='subjects'?'calendar':b.dataset.tab);});
+$('.study-mini-icon').innerHTML=icon('clock');
 initFirebase();
 })();
