@@ -31,7 +31,7 @@ function defaultBlockPalette(){
 }
 function defaultState(){return {v:1,updatedAt:0,
   categories:[{id:'c1',name:'공부',scope:'study'}],
-  items:[],done:{},subjects:[],plans:[],reviews:[],blockPalette:defaultBlockPalette(),customUnits:[],sessions:[],ddays:[],timer:null,weekStart:0,calendarView:'all',taskOrder:{},routineOrder:[]};}
+  items:[],done:{},subjects:[],plans:[],reviews:[],timetable:[],blockPalette:defaultBlockPalette(),customUnits:[],sessions:[],ddays:[],timer:null,weekStart:0,calendarView:'all',taskOrder:{},routineOrder:[]};}
 function normalize(o){var d=defaultState();if(!o||typeof o!=='object'||Array.isArray(o))return d;
   if(!byId(CALENDAR_VIEWS,o.calendarView))o.calendarView=o.showCalendarLife===false?'study':'all';
   Object.keys(d).forEach(function(k){
@@ -41,6 +41,10 @@ function normalize(o){var d=defaultState();if(!o||typeof o!=='object'||Array.isA
   if(!Array.isArray(o.categories)||!o.categories.length)o.categories=d.categories;
   if(typeof o.done!=='object'||Array.isArray(o.done))o.done={};
   if(typeof o.taskOrder!=='object'||Array.isArray(o.taskOrder))o.taskOrder={};
+  o.timetable=o.timetable.filter(function(entry){
+    return entry&&typeof entry.id==='string'&&typeof entry.title==='string'&&
+      Number.isInteger(entry.day)&&entry.day>=0&&entry.day<=6&&timetableTimeRange(entry.start,entry.end);
+  });
   return o;}
 function loadLocal(){try{return normalize(JSON.parse(localStorage.getItem(LS_KEY)));}catch(e){return defaultState();}}
 var memberViewUid=location.pathname==='/admin'?new URLSearchParams(location.search).get('member'):'';
@@ -754,7 +758,6 @@ function orderedDayRows(rows,kind,date){
   var order=kind==='routine'?S.routineOrder:(S.taskOrder[date]||{})[kind];
   return orderById(rows,order,function(row){return row.ref.id;});
 }
-function rateOf(date){return taskRate(tasksFor(date));}
 function streak(it){
   var d=today(),n=0,interval=it.repeat==='interval'?it.interval:0;
   if(interval>0&&d>=it.startDate){
@@ -1190,17 +1193,75 @@ function viewSubjectDetail(s){
 function panel(title,content,action){
   return '<section class="panel"><h2>'+title+(action||'')+'</h2>'+content+'</section>';
 }
-function viewStats(){
-  var td=today(),i,d,r;
-  var now=parseYmd(td),y=now.getFullYear(),m=now.getMonth(),first=(new Date(y,m,1).getDay()-firstWeekday()+7)%7,last=new Date(y,m+1,0).getDate();
-  var cal=weekdays().map(function(w){return '<span class="w">'+WD[w]+'</span>';}).join('');
-  for(i=0;i<first;i++)cal+='<span></span>';
-  for(i=1;i<=last;i++){d=y+'-'+pad(m+1)+'-'+pad(i);r=rateOf(d);
-    var st='';
-    if(r.total&&d<=td){
-      st=r.r===1?'background:var(--accent-ink);color:white':'background:rgba(79,110,247,'+(0.08+0.38*r.r).toFixed(2)+');color:var(--text)';
+function timetableTimeRange(start,end){
+  var time=/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
+  return typeof start==='string'&&typeof end==='string'&&time.test(start)&&time.test(end)&&start<end;
+}
+function timetableMinutes(time){return Number(time.slice(0,2))*60+Number(time.slice(3));}
+function timetableClock(minutes){return pad(Math.floor(minutes/60))+':'+pad(minutes%60);}
+function viewTimetable(currentDay){
+  var first=8,last=19;
+  var slots=WD.map(function(){return [];});
+  S.timetable.forEach(function(entry){
+    slots[entry.day].push(entry);
+    first=Math.min(first,Math.floor(timetableMinutes(entry.start)/60));
+    last=Math.max(last,Math.ceil(timetableMinutes(entry.end)/60));
+  });
+  var days=weekdays().filter(function(day){return day>0&&day<6||slots[day].length>0;});
+  var headers=days.map(function(day){
+    return '<span class="timetable-weekday" data-day="'+day+'"'+(day===currentDay?' aria-current="date"':'')+'><b>'+WD[day]+'</b></span>';
+  }).join('');
+  var times='';
+  for(var hour=first;hour<last;hour++){
+    times+='<span style="--hour-index:'+(hour-first)+'">'+timetableClock(hour*60)+'</span>';
+  }
+  var tracks=days.map(function(day){
+    var blocks=slots[day].sort(function(a,b){return a.start.localeCompare(b.start);}).map(function(entry){
+      var start=timetableMinutes(entry.start),duration=timetableMinutes(entry.end)-start;
+      var color=blockColor(entry.color)||BLOCK_COLORS.blue;
+      return '<button type="button" class="timetable-block'+(duration<60?' compact':'')+'" data-a="timetableEdit" data-id="'+esc(entry.id)+'" aria-haspopup="dialog"'+
+        ' aria-label="'+esc(WD[day]+'요일 '+entry.title+' '+entry.start+'~'+entry.end+' 수정')+'"'+
+        ' style="--slot-start:'+((start-first*60)/60)+';--slot-length:'+(duration/60)+';--slot-fill:'+color.fill+';--slot-mark:'+color.swatch+'">'+
+        '<strong>'+esc(entry.title)+'</strong><time datetime="'+entry.start+'">'+entry.start+'</time></button>';
+    }).join('');
+    return '<div class="timetable-track'+(day===currentDay?' current':'')+'"><button type="button" class="timetable-empty" data-a="timetableAdd" data-day="'+day+'"'+
+      ' data-first="'+first+'" data-last="'+last+'" aria-haspopup="dialog" aria-label="'+WD[day]+'요일에 시간 추가"></button>'+blocks+'</div>';
+  }).join('');
+  return '<section class="timetable" aria-labelledby="timetable-title">'+
+    '<div class="timetable-head"><h2 id="timetable-title">주간 시간표 <small>매주 반복</small></h2>'+
+    '<button type="button" class="link tint timetable-add" data-a="timetableAdd" aria-haspopup="dialog">'+icon('plus')+'시간 추가</button></div>'+
+    '<div class="timetable-grid" style="--week-columns:'+days.length+';--hour-count:'+(last-first)+'">'+
+    '<span aria-hidden="true"></span>'+headers+'<div class="timetable-axis" aria-hidden="true">'+times+'</div>'+tracks+'</div>'+
+    '<p class="timetable-hint">빈 칸을 눌러 시간표를 추가할 수 있어요.</p></section>';
+}
+function timetableForm(entry,pointer,trigger){
+  var days=weekdays().map(function(day){
+    return '<label class="daychk"><input type="radio" name="day" value="'+day+'" aria-label="'+WD[day]+'요일"'+(day===entry.day?' checked':'')+'><span>'+WD[day]+'</span></label>';
+  }).join('');
+  var body='<label class="fld"><span>제목</span><input name="title" type="text" maxlength="80" placeholder="예: 인강 듣기" value="'+esc(entry.title)+'" required></label>'+
+    '<fieldset class="fld timetable-days"><legend>요일</legend><div class="days">'+days+'</div></fieldset>'+
+    '<div class="timetable-times"><label class="fld"><span>시작 시간</span><input type="time" name="start" value="'+entry.start+'" required></label>'+
+    '<span aria-hidden="true">–</span><label class="fld"><span>종료 시간</span><input type="time" name="end" value="'+entry.end+'" required></label></div>'+
+    '<details class="timetable-colors"><summary>'+icon('palette')+'블록 색상'+icon('down')+'</summary>'+blockColorField(entry.color)+'</details>';
+  openSheet(entry.id?'시간표 수정':'시간표 추가',body,function(fd){
+    var title=fd.get('title').trim(),day=Number(fd.get('day')),start=fd.get('start'),end=fd.get('end');
+    if(!title||title.length>80)return formError('제목을 1~80자로 입력해 주세요.');
+    if(!fd.has('day')||!Number.isInteger(day)||day<0||day>6)return formError('요일을 선택해 주세요.');
+    if(!timetableTimeRange(start,end))return formError('종료 시간은 시작 시간보다 늦어야 해요.');
+    if(S.timetable.some(function(slot){return slot.id!==entry.id&&slot.day===day&&start<slot.end&&end>slot.start;})){
+      return formError('같은 요일에 겹치는 시간이 있어요.');
     }
-    cal+='<span style="'+st+'">'+i+'</span>';}
+    var current=entry.id?byId(S.timetable,entry.id):{id:uid()};
+    if(!current)return formError('시간표가 변경됐어요. 다시 열어 주세요.');
+    Object.assign(current,{title:title,day:day,start:start,end:end});
+    setBlockColor(current,fd.get('blockColor'));
+    if(!entry.id)S.timetable.push(current);
+  },entry.id?function(){
+    S.timetable=S.timetable.filter(function(slot){return slot.id!==entry.id;});
+  }:null,null,{pointer:pointer,trigger:trigger,viewportSheet:true,removePrompt:'이 시간표를 삭제할까요?'});
+}
+function viewStats(){
+  var td=today();
   var routines=orderById(allItems().filter(function(x){return x.type==='routine';}),S.routineOrder,function(it){return it.id;});
   var rout=routines.map(function(it){
     var rr=routineRate(it,30),n=streak(it),unit=dailyRoutine(it)?'일':'회';
@@ -1213,9 +1274,9 @@ function viewStats(){
   return '<div class="head"><h1 class="tab-title">통계</h1>'+
     '<button type="button" class="stats-focus" data-a="openFocus" aria-haspopup="dialog" title="집중 스톱워치 열기">'+icon('stopwatch')+
       '<span class="stats-focus-copy"><span>오늘 집중</span><strong id="stats-focus-time" data-date="'+td+'" data-recorded="'+focused+'">'+focusTimeLabel(td,focused)+'</strong></span></button></div>'+
+    viewTimetable(parseYmd(td).getDay())+
     '<button type="button" class="card stats-reviews" data-a="openReviewWeek" aria-haspopup="dialog">'+
       '<span class="section-mark">'+icon('repeat')+'</span><strong>복습 모아보기</strong>'+icon('right')+'</button>'+
-    panel((m+1)+'월 달성 현황','<div class="cal">'+cal+'</div>')+
     panel('루틴 연속 달성',rout?'<div class="streak-grid">'+rout+'</div>':'<div class="empty">등록된 루틴이 없습니다.</div>');
 }
 function brandMark(logo,size){
@@ -1516,6 +1577,10 @@ function clearSheet(m){
     var buttons=$(dayDate?'#day-modal':'#app').querySelectorAll('[data-a="planFocus"]');
     target=Array.prototype.find.call(buttons,function(button){return button.dataset.id===sheetTrigger.dataset.id;});
   }
+  if(!target&&sheetTrigger&&ui.tab==='stats'&&/^timetable/.test(sheetTrigger.dataset.a||'')){
+    var blocks=$('#app').querySelectorAll('[data-a="timetableEdit"]');
+    target=Array.prototype.find.call(blocks,function(button){return button.dataset.id===sheetTrigger.dataset.id;})||$('.timetable-add');
+  }
   if(!target)target=$('#dayTitle');
   if(!target&&wasFocus)target=$('.focus-entry')||$('.stats-focus')||$('#timerbar:not([hidden]) [data-a="openFocus"]')||$('#tabbar [aria-current="page"]');
   if(ui.planTransfer&&!dayDate)focusPlanTransfer();
@@ -1562,6 +1627,7 @@ function openSheet(title,body,onSubmit,onDelete,afterSave,presentation){
   clearPhoneCheck();
   sheetDel=onDelete||null;
   var composer=presentation&&presentation.composer;
+  var viewportSheet=presentation&&presentation.viewportSheet,anchored=composer||viewportSheet;
   var noticePopup=presentation&&presentation.noticePopup;
   var pickerPanels=composer&&presentation.pickerPanels,editing=composer&&onDelete;
   var pointer=presentation&&presentation.pointer!==undefined?presentation.pointer:!(active&&active.matches(':focus-visible'));
@@ -1582,23 +1648,23 @@ function openSheet(title,body,onSubmit,onDelete,afterSave,presentation){
     (onSubmit?'<div id="formError" class="form-error" tabindex="-1" hidden></div>':'')+
     foot;
   m.innerHTML='<div class="sheet-bg'+(enter?' sheet-bg-enter':'')+'" data-a="closeSheet"></div>'+
-    (composer?'<div class="composer-area">':'')+'<form class="sheet'+(composer?' schedule-composer':'')+(editing?' editing-composer':'')+(pickerPanels?' plan-compose':'')+
+    (anchored?'<div class="composer-area">':'')+'<form class="sheet'+(composer?' schedule-composer':'')+(viewportSheet?' viewport-sheet':'')+(editing?' editing-composer':'')+(pickerPanels?' plan-compose':'')+
     (noticePopup?' notice-popup':calendar?' calendar-sheet':'')+(enter||composerEnter?' sheet-enter':'')+'" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" novalidate>'+
-    (pickerPanels?pickerPanels+'<div class="composer-card">'+content+'</div>':content)+'</form>'+(composer?'</div>':'');
+    (pickerPanels?pickerPanels+'<div class="composer-card">'+content+'</div>':content)+'</form>'+(anchored?'</div>':'');
   m.hidden=false;
   syncModalAccess();
   var form=m.querySelector('form');
   if(presentation&&presentation.remote)form.dataset.remote='true';
   if(presentation&&presentation.removePrompt)form.dataset.removePrompt=presentation.removePrompt;
-  var pointerSave=false,trackPointer=calendar||editing;
+  var pointerSave=false,trackPointer=calendar||editing||viewportSheet;
   if(trackPointer){
     form.addEventListener('click',function(e){
       var button=e.target.closest('button[type="submit"]');
       if(button)pointerSave=e.detail>0||e.pointerType==='touch';
     });
   }
+  if(anchored)positionComposer();
   if(composer){
-    positionComposer();
     form.addEventListener('pointerdown',keepComposerInputFocus);
     form.addEventListener('mousedown',keepComposerInputFocus);
     form.querySelector('.composer-entry input').focus({preventScroll:true});
@@ -2883,6 +2949,19 @@ var A={
   weekShift:function(d){ui.date=addDays(ui.date,+d.n);render();},
   goToday:function(){ui.date=today();render();},
   todayScope:function(d){ui.todayScope=d.id;render();$('[data-a="todayScope"][aria-pressed="true"]').focus();},
+  timetableAdd:function(d,pointer,trigger,event){
+    var day=d.day===undefined?new Date().getDay():Number(d.day),start=9*60;
+    if(pointer&&d.first!==undefined){
+      var bounds=trigger.getBoundingClientRect(),first=Number(d.first),last=Number(d.last);
+      var offset=Math.floor((event.clientY-bounds.top)/bounds.height*(last-first)*2);
+      start=first*60+30*Math.max(0,Math.min(offset,(last-first)*2-1));
+    }
+    timetableForm({day:day,start:timetableClock(start),end:timetableClock(Math.min(start+60,1439))},pointer,trigger);
+  },
+  timetableEdit:function(d,pointer,trigger){
+    var entry=byId(S.timetable,d.id);
+    if(entry)timetableForm(entry,pointer,trigger);
+  },
   addReview:function(d,pointer,trigger){reviewForm(null,pointer,trigger);},
   editReview:function(d,pointer,trigger){
     var review=byId(S.reviews,d.id);
@@ -3293,7 +3372,7 @@ document.addEventListener('click',function(e){
   var el=e.target.closest('[data-a]');if(!el)return;
   var modal=topModal();
   if(modal&&(!modal.contains(el)||modal.classList.contains('sheet-closing')||modal.classList.contains('day-closing')))return;
-  var fn=A[el.dataset.a];if(fn)fn(el.dataset,e.detail>0||e.pointerType==='touch',el);
+  var fn=A[el.dataset.a];if(fn)fn(el.dataset,e.detail>0||e.pointerType==='touch',el,e);
 });
 document.addEventListener('focusin',function(e){if(!e.target.closest('.calendar-picker'))closeCalendarPicker();});
 document.addEventListener('keydown',function(e){

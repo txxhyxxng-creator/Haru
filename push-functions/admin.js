@@ -20,7 +20,7 @@ const basicUnits = new Map([['lecture', '인터넷 강의'], ['page', '페이지
 const studyRecordKinds = ['category', 'subject', 'unit'];
 const icons = ['walk', 'dumbbell', 'drop', 'pill', 'subjects', 'sun', 'moon', 'leaf', 'broom', 'meal', 'clock'];
 const colors = ['blue', 'sky', 'mint', 'violet', 'pink', 'peach', 'yellow'];
-const stateLists = ['categories', 'subjects', 'customUnits', 'items', 'plans', 'reviews', 'blockPalette', 'sessions', 'ddays'];
+const stateLists = ['categories', 'subjects', 'customUnits', 'items', 'plans', 'reviews', 'timetable', 'blockPalette', 'sessions', 'ddays'];
 const memberFields = [...stateLists, 'done', 'timer', 'weekStart', 'calendarView', 'taskOrder', 'routineOrder', 'subjectOrder'];
 const memberViewMs = 30 * 60 * 1000;
 
@@ -369,6 +369,14 @@ function checkMemberView(snapshot, actor) {
 function memberFieldVersion(value) { return snapshotVersion([value]); }
 function safeMemberField(field, value) {
   const object = value && typeof value === 'object' && !Array.isArray(value);
+  if (field === 'timetable') {
+    const time = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
+    return Array.isArray(value) && value.every(entry => entry && typeof entry.id === 'string' &&
+      typeof entry.title === 'string' && entry.title.trim() && entry.title.length <= 80 &&
+      Number.isInteger(entry.day) && entry.day >= 0 && entry.day <= 6 &&
+      typeof entry.start === 'string' && typeof entry.end === 'string' &&
+      time.test(entry.start) && time.test(entry.end) && entry.start < entry.end);
+  }
   if (stateLists.includes(field)) return Array.isArray(value) && value.every(entry => entry && typeof entry.id === 'string');
   if (field === 'routineOrder' || field === 'subjectOrder') return Array.isArray(value) && value.every(id => typeof id === 'string');
   if (field === 'timer') return value === null || (object && Number.isFinite(value.start) &&

@@ -7,7 +7,7 @@
   var operations = { create: '추가', edit: '수정', remove: '삭제', save: '게시', unpublish: '게시 내림', open: '열기', close: '종료', complete: '완료 변경' };
   var fieldLabels = { categories: '카테고리', subjects: '과목', customUnits: '진도 단위', items: '생활 계획·루틴', plans: '학습 계획',
     sessions: '공부 기록', ddays: 'D-day', done: '완료 기록', timer: '타이머', weekStart: '주 시작 요일', calendarView: '캘린더 보기',
-    taskOrder: '계획 순서', routineOrder: '루틴 순서', subjectOrder: '과목 순서' };
+    taskOrder: '계획 순서', routineOrder: '루틴 순서', subjectOrder: '과목 순서', timetable: '주간 시간표' };
   var photoLimit = 3;
   var photoBytes = 450 * 1024;
 
