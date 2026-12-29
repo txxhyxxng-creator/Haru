@@ -820,6 +820,11 @@ button.hrow .r { margin-inline-start: auto; }
 .account-provider { display: block; color: #3c518b; font-size: .8125rem; font-weight: 650; }
 .account-email, .account-provider:only-child { display: block; margin-top: 2px; color: var(--text); font-size: 1.05rem; font-weight: 750; overflow-wrap: anywhere; }
 .account-profile { padding: 1px 15px; }
+.phone-row { gap: 8px; }
+.phone-value { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; }
+.phone-number { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: .012em; white-space: nowrap; }
+.phone-verified { display: inline-grid; flex: none; place-items: center; width: 19px; height: 19px; border-radius: 50%; color: var(--accent-ink); background: var(--accent-soft); }
+.phone-verified > svg { width: 12px; height: 12px; stroke-width: 2.2; }
 .settings-list, .settings-footer { display: grid; gap: 8px; }
 .settings-footer { margin-top: 12px; }
 .settings-link { display: flex; align-items: center; gap: 10px; min-height: 60px; margin: 0; padding: 7px 14px; border-radius: 17px; color: inherit; text-align: start; text-decoration: none; }

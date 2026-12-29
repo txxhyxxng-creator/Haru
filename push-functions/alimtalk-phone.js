@@ -31,11 +31,13 @@ function quota(current, now, error) {
   }
   return { day, count: count + 1, lastAt: now, purgeAt: new Date(now + 2 * 86400000) };
 }
-function phoneStatus(config, phone) {
+function phoneStatus(config, phone, includeNumber) {
+  const number = includeNumber ? normalizeMobile(phone?.number) : '';
   return {
     available: Boolean(config?.verificationTemplateId),
     requiredFrom: config?.verificationTemplateId && typeof config.requiredFrom === 'string' ? config.requiredFrom : '',
     number: phone?.number ? `010-****-${phone.number.slice(-4)}` : '',
+    ...(includeNumber && { displayNumber: number ? `${number.slice(0, 3)}-${number.slice(3, 7)}-${number.slice(7)}` : '' }),
     verifiedAt: phone?.verifiedAt || 0
   };
 }
@@ -53,7 +55,7 @@ async function phoneAction(db, uid, data, config, error, deliver = sendAlimtalk,
       throw error('unauthenticated', '번호를 변경하려면 먼저 다시 로그인해 주세요.');
     }
   }
-  if (data.action === 'alimtalkPhoneStatus') return phoneStatus(config, (await phone.get()).data());
+  if (data.action === 'alimtalkPhoneStatus') return phoneStatus(config, (await phone.get()).data(), data.includeNumber === true);
   const reset = data.action === 'resetAlimtalkPhone';
   if (reset || data.action === 'releaseAlimtalkPhone') {
     await db.runTransaction(async tx => {
@@ -134,7 +136,7 @@ async function phoneAction(db, uid, data, config, error, deliver = sendAlimtalk,
     tx.set(phone, verified);
     markAlimtalkChange(tx, db, uid);
     clearChallenge(tx, attempt, challenge);
-    return phoneStatus(config, verified);
+    return phoneStatus(config, verified, data.includeNumber === true);
   });
   if (result.error) throw error('failed-precondition', result.error);
   return result;

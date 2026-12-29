@@ -416,7 +416,7 @@ function refreshAlimtalkPhone(user){
   alimtalkPhone=status;
   if(!status.loading)return;
   var deadline=setTimeout(function(){if(alimtalkPhone===status){status.loading=false;render();}},5000);
-  plannerCall('plannerMember',{action:'alimtalkPhoneStatus'}).then(function(result){
+  plannerCall('plannerMember',{action:'alimtalkPhoneStatus',includeNumber:true}).then(function(result){
     if(fb.user===user&&alimtalkPhone===status)Object.assign(status,result);
   }).catch(function(){}).then(function(){
     clearTimeout(deadline);
@@ -1385,9 +1385,13 @@ function viewSettings(){
       '<button class="withdraw-link" data-a="askWithdrawal">'+icon('trash')+'회원 탈퇴</button></div>'+admin+'</div>')+'</div>';
 }
 function phoneRow(){
-  var number=alimtalkPhone.number;
-  if(!alimtalkPhone.available&&!canResetPhone())return '<div class="hrow"><span>휴대폰</span><span class="r">'+(number?esc(number)+' · 인증 완료':'인증 준비 중')+'</span></div>';
-  return '<button class="hrow" data-a="editPhone"><span>휴대폰</span><span class="r">'+(number?esc(number)+' · 인증 완료':'번호 인증')+'</span>'+icon('right')+'</button>';
+  var editable=alimtalkPhone.available||canResetPhone();
+  var number=alimtalkPhone.displayNumber||alimtalkPhone.number;
+  var value=number?'<span class="phone-number">'+esc(number)+'</span><span class="phone-verified">'+icon('check')+
+    '<span class="visually-hidden">인증 완료</span></span>':editable?'번호 인증':alimtalkPhone.loading?'확인 중…':'인증 준비 중';
+  var content='<span>휴대폰</span><span class="r phone-value">'+value+'</span>';
+  return editable?'<button type="button" class="hrow phone-row" data-a="editPhone">'+content+icon('right')+'</button>':
+    '<div class="hrow phone-row">'+content+'</div>';
 }
 function viewLogin(){
   var kakao=kakaoProvider();
@@ -1796,7 +1800,7 @@ function phoneResetForm(){
     '<button type="button" class="btn block" id="reauthPhoneReset" hidden>다시 로그인</button>',function(){
     return plannerCall('plannerMember',{action:'resetAlimtalkPhone',verifiedAt:verifiedAt}).then(function(result){
       if(fb.user!==user||alimtalkPhone.verifiedAt>verifiedAt)return false;
-      Object.assign(alimtalkPhone,result);
+      Object.assign(alimtalkPhone,{displayNumber:''},result);
       render();
       if(form.isConnected){
         if(alimtalkPhone.available)phoneForm();
@@ -1861,9 +1865,9 @@ function verifyPhoneCode(code){
   if(!check||check.busy||!check.id)return;
   if(!/^\d{6}$/.test(code))return formError('인증번호 6자리를 입력해 주세요.');
   check.busy=true;check.submit.disabled=true;
-  plannerCall('plannerMember',{action:'verifyAlimtalkCode',requestId:check.id,code:code}).then(function(result){
+  plannerCall('plannerMember',{action:'verifyAlimtalkCode',requestId:check.id,code:code,includeNumber:true}).then(function(result){
     if(phoneCheck!==check)return;
-    Object.assign(alimtalkPhone,result);
+    Object.assign(alimtalkPhone,{displayNumber:''},result);
     closeSheet();render();toast('휴대폰 번호를 인증했어요.');
   }).catch(function(error){
     if(phoneCheck!==check)return;
