@@ -823,7 +823,7 @@ button.hrow .r { margin-inline-start: auto; }
 .account-profile { padding: 1px 15px; }
 .phone-row { gap: 8px; }
 .phone-value { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; }
-.phone-number { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: .012em; white-space: nowrap; }
+.phone-number { white-space: nowrap; }
 .phone-verified { display: inline-grid; flex: none; place-items: center; width: 19px; height: 19px; border-radius: 50%; color: var(--accent-ink); background: var(--accent-soft); }
 .phone-verified > svg { width: 12px; height: 12px; stroke-width: 2.2; }
 .settings-list, .settings-footer { display: grid; gap: 8px; }
