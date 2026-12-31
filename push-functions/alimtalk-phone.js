@@ -5,7 +5,7 @@ const { sendAlimtalk } = require('./solapi');
 const { markAlimtalkChange } = require('./alimtalk-changes');
 
 const phones = 'plannerAlimtalkPhones';
-const numberOwners = 'plannerAlimtalkNumberOwners';
+const legacyNumberOwners = 'plannerAlimtalkNumberOwners';
 const attempts = 'plannerAlimtalkPhoneAttempts';
 const validity = 300_000;
 const cooldown = 60_000;
@@ -46,6 +46,13 @@ function clearChallenge(tx, attempt, { day, count, lastAt, purgeAt }) {
   tx.set(attempt, { day, count, lastAt, purgeAt });
 }
 
+async function legacyOwnerRef(db, tx, linked, uid) {
+  const key = linked.get('key');
+  if (!key) return null;
+  const owner = await tx.get(db.collection(legacyNumberOwners).doc(key));
+  return owner.get('uid') === uid ? owner.ref : null;
+}
+
 async function phoneAction(db, uid, data, config, error, deliver = sendAlimtalk, authTime) {
   const account = db.collection('users').doc(uid);
   const phone = db.collection(phones).doc(uid);
@@ -69,9 +76,8 @@ async function phoneAction(db, uid, data, config, error, deliver = sendAlimtalk,
         }
       } else if (!profile.get('deleting')) throw error('failed-precondition', '회원 탈퇴 상태를 확인해 주세요.');
       if (linked.exists) {
-        const owner = db.collection(numberOwners).doc(linked.get('key'));
-        const [occupied, pending] = await Promise.all([tx.get(owner), reset && tx.get(attempt)]);
-        if (occupied.get('uid') === uid) tx.delete(owner);
+        const [owner, pending] = await Promise.all([legacyOwnerRef(db, tx, linked, uid), reset && tx.get(attempt)]);
+        if (owner) tx.delete(owner);
         tx.delete(phone);
         markAlimtalkChange(tx, db, uid);
         if (pending?.exists) clearChallenge(tx, attempt, pending.data());
@@ -84,23 +90,20 @@ async function phoneAction(db, uid, data, config, error, deliver = sendAlimtalk,
   if (data.action === 'sendAlimtalkCode') {
     const number = normalizeMobile(data.phone);
     if (!number) throw error('invalid-argument', '휴대폰 번호를 010으로 시작하는 11자리로 입력해 주세요.');
-    const key = numberKey(number);
-    const owner = db.collection(numberOwners).doc(key);
-    const phoneQuota = db.collection(attempts).doc('p_' + key);
+    const phoneQuota = db.collection(attempts).doc('p_' + numberKey(number));
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const requestId = randomUUID();
     const now = Date.now();
     await db.runTransaction(async tx => {
-      const [profile, occupied, accountQuota, numberQuota, linked] = await Promise.all(
-        [tx.get(account), tx.get(owner), tx.get(attempt), tx.get(phoneQuota), tx.get(phone)]);
+      const [profile, accountQuota, numberQuota, linked] = await Promise.all(
+        [tx.get(account), tx.get(attempt), tx.get(phoneQuota), tx.get(phone)]);
       if (profile.get('deleting')) throw error('failed-precondition', '탈퇴 중인 계정이에요.');
       checkRecentLogin(linked, now);
-      if (occupied.exists) {
-        throw error('failed-precondition', occupied.get('uid') === uid ? '현재 인증된 번호와 같아요.' : '이미 다른 하루 계정에서 인증한 번호예요.');
-      }
-      tx.set(attempt, { ...quota(accountQuota.data(), now, error), requestId, number, key,
-        digest: digest(config, uid, requestId, code), expiresAt: now + validity, misses: 0 });
-      tx.set(phoneQuota, quota(numberQuota.data(), now, error));
+      if (linked.get('number') === number) throw error('failed-precondition', '현재 인증된 번호와 같아요.');
+      const userLimit = quota(accountQuota.data(), now, error);
+      const numberLimit = quota(numberQuota.data(), now, error);
+      tx.set(attempt, { ...userLimit, requestId, number, digest: digest(config, uid, requestId, code), expiresAt: now + validity, misses: 0 });
+      tx.set(phoneQuota, numberLimit);
     });
     try {
       await deliver(config, number, config.verificationTemplateId, { '#{인증번호}': code });
@@ -126,13 +129,9 @@ async function phoneAction(db, uid, data, config, error, deliver = sendAlimtalk,
       tx.update(attempt, { misses: challenge.misses + 1 });
       return { error: challenge.misses + 1 >= attemptLimit ? '입력 횟수를 초과했어요. 인증번호를 다시 받아 주세요.' : '인증번호가 맞지 않아요.' };
     }
-    const owner = db.collection(numberOwners).doc(challenge.key);
-    const old = linked.exists && linked.get('key') !== challenge.key ? db.collection(numberOwners).doc(linked.get('key')) : null;
-    const [occupied, previous] = await Promise.all([tx.get(owner), old && tx.get(old)]);
-    if (occupied.exists && occupied.get('uid') !== uid) return { error: '이미 다른 하루 계정에서 인증한 번호예요.' };
-    if (previous?.get('uid') === uid) tx.delete(old);
-    tx.set(owner, { uid });
-    const verified = { number: challenge.number, key: challenge.key, verifiedAt: Date.now() };
+    const owner = await legacyOwnerRef(db, tx, linked, uid);
+    if (owner) tx.delete(owner);
+    const verified = { number: challenge.number, verifiedAt: Date.now() };
     tx.set(phone, verified);
     markAlimtalkChange(tx, db, uid);
     clearChallenge(tx, attempt, challenge);
