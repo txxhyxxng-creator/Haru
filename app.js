@@ -299,7 +299,7 @@ function openMemberView(user){
     if(fb.user!==user||!result)return;
     S=normalize(result.state);
     management.records=Object.assign(Object.create(null),result.records);
-    memberView={session:result.session,name:result.name,versions:result.versions,base:{},operations:Promise.resolve()};
+    memberView={session:result.session,name:result.name,versions:result.versions,base:{},operations:Promise.resolve(),assignmentNotices:new Set()};
     Object.keys(memberView.versions).forEach(function(field){memberView.base[field]=JSON.stringify(S[field]);});
     memberViewTimeout=setTimeout(function(){
       resetMemberView('회원 화면 이용 시간이 끝났어요. 관리자 패널에서 다시 열어 주세요.');
@@ -317,17 +317,23 @@ function flushMemberView(){
   var view=memberView;
   if(!view||view.conflict)return Promise.resolve(false);
   if(view.pending)return view.pending.then(function(ok){return ok&&memberView===view?flushMemberView():false;});
-  var changes={},sent={};
+  var changes={},sent={},assignmentNotices=[];
   Object.keys(view.versions).forEach(function(field){
     var json=JSON.stringify(S[field]);
     if(json===undefined||json===view.base[field])return;
     sent[field]=json;changes[field]={value:JSON.parse(json),version:view.versions[field]};
+    if(field==='plans'||field==='items')changes[field].value.forEach(function(entry){
+      if(view.assignmentNotices.has(entry.id))assignmentNotices.push(entry.id);
+    });
   });
   if(!Object.keys(changes).length)return Promise.resolve(true);
   view.error='';
-  view.pending=plannerCall('plannerAdmin',{action:'saveMemberView',session:view.session,changes:changes}).then(function(result){
+  view.pending=plannerCall('plannerAdmin',{action:'saveMemberView',session:view.session,changes:changes,assignmentNotices:assignmentNotices}).then(function(result){
     if(memberView!==view)return false;
     Object.assign(view.versions,result.versions);Object.assign(view.base,sent);
+    assignmentNotices.forEach(function(id){view.assignmentNotices.delete(id);});
+    var message=assignmentNoticeMessage(result.assignmentNotice);
+    if(message)toast(message);
     return true;
   }).catch(function(error){
     if(memberView===view){
@@ -1466,6 +1472,7 @@ function render(){
         icon:icon,esc:esc,today:today,dateLabel:dateLabel,shortDate:shortDate,parseYmd:parseYmd,addDays:addDays,monthStart:monthStart,bindDateRange:bindDateRange,
         planEnd:planEnd,planLabel:planLabel,repeatLabel:repeatLabel,weekdays:WD,units:Object.assign({},UNITS,LEGACY_UNITS),itemIcons:ITEM_ICONS,colors:BLOCK_COLORS,
         subjectColorField:subjectColorField,bindSubjectPalette:bindSubjectPalette,unitNameField:unitNameField,syncUnitFields:syncUnitFields,
+        assignmentNoticeField:assignmentNoticeField,assignmentNoticeMessage:assignmentNoticeMessage,
         calendarUI:{openDay:openDay,closeDay:closeDay,openSheet:openSheet,closeSheet:closeSheet,entryMenu:calendarEntryMenu,dateChip:scheduleDateChip,
           refreshDay:function(date){if(dayPresentation){dayDate=date;renderDay();}},
           openAssignment:function(kind,options){
@@ -2201,9 +2208,17 @@ function assignmentDates(fd){
   if(endDate&&(!validPlanDate(endDate)||endDate<date))return formError('종료일은 시작일 이후로 선택해 주세요.','date');
   return {date:date,endDate:endDate>date?endDate:undefined};
 }
-function assignmentFields(assignment){
+function assignmentNoticeField(){
+  return '<label class="assignment-notice"><span>등록 알림톡 보내기</span><input type="checkbox" role="switch" name="sendAssignmentNotice">'+
+    '<span class="alert-switch-state" aria-hidden="true"><b class="assignment-notice-off">OFF</b><b class="assignment-notice-on">ON</b><i></i></span></label>';
+}
+function assignmentNoticeMessage(status){
+  return status==='queued'?'등록 알림톡 발송을 요청했어요.':status==='skipped'?'회원의 휴대폰 인증이나 알림 설정을 확인해 주세요.':'';
+}
+function assignmentFields(assignment,creating){
   return '<div class="assignment-options"><p class="assignment-member">배정 대상 <strong>'+esc(assignment.memberName)+'</strong></p>'+
-    (assignment.showPermission?'<label><input type="checkbox" name="memberCanEdit"'+(assignment.memberCanEdit?' checked':'')+'>회원 수정·삭제 허용</label>':'')+'</div>';
+    (assignment.showPermission?'<label><input type="checkbox" name="memberCanEdit"'+(assignment.memberCanEdit?' checked':'')+'>회원 수정·삭제 허용</label>':'')+'</div>'+
+    (creating?assignmentNoticeField():'');
 }
 function showComposerOption(active,expanded,pointer){
   var form=active.form,button=form.querySelector('.composer-tool[aria-expanded="true"]');
@@ -2347,7 +2362,8 @@ function itemForm(type,item,presentation){
     '<label class="fld"><span>제목</span><input name="title" maxlength="60" value="" placeholder="예: 스트레칭"></label>'+
     routineIconField(it.routineIcon)+routineRepeatFields(it,false)+pickerField('시작일','date','startDate',it.startDate)+
     '<details class="routine-reminder"><summary>알림 설정</summary>'+reminderFields(it,false,assignment)+'</details>';
-  if(assignment)body+=assignmentFields(assignment);
+  if(assignment)body+=assignmentFields(assignment,!item);
+  else if(!item&&memberView)body+=assignmentNoticeField();
   openSheet((isR?'루틴':'생활 계획')+(item?' 수정':' 추가'),body,function(fd){
     var title=fd.get('title').trim(),repeat=fd.get('repeat'),selected=fd.getAll('days').map(Number);
     if(!title)return formError('제목을 입력해 주세요.');
@@ -2380,9 +2396,12 @@ function itemForm(type,item,presentation){
       setBlockColor(o,fd.get('blockColor'));
     }
     if(fd.get('remindAt'))o.remindAt=fd.get('remindAt');else delete o.remindAt;
-    if(assignment)return assignment.save(o,fd.has('memberCanEdit'));
+    if(assignment)return assignment.save(o,fd.has('memberCanEdit'),fd.has('sendAssignmentNotice'));
     if(item&&item.managed)return memberScheduleChange(type,'edit',item,{entry:o});
-    if(!item)S.items.push(o);
+    if(!item){
+      S.items.push(o);
+      if(memberView&&fd.has('sendAssignmentNotice'))memberView.assignmentNotices.add(o.id);
+    }
     if(addingWithComposer&&ui.tab==='subjects'&&!ui.studyManage){if(dayDate)dayDate=date;ui.planDate=date;}
   },assignment?assignment.remove:item?function(){return removeEditableEntry(type,item.id);}:null,null,
   item?Object.assign({},presentation,{composer:true}):presentation);
@@ -2595,8 +2614,8 @@ function planForm(plan,options){
       body+='<label class="fld" data-existing-subject-name'+(plan.subjectId&&plan.subjectName?' hidden data-fixed="true"':'')+'><span>기존 과목 이름</span>'+
         '<input name="subjectName" maxlength="60" value="'+esc(plan.subjectName)+'"></label>';
     }
-    body+=assignmentFields(assignment);
-  }
+    body+=assignmentFields(assignment,!plan);
+  }else if(!plan&&memberView)body+=assignmentNoticeField();
   openSheet('공부 계획'+(plan?' 수정':' 추가'),body,function(fd){
     var current=plan&&!assignment&&scheduleById('plan',plan.id);
     var o=plan?(assignment?Object.assign({},plan):current&&current.managed===plan.managed?current:null):{id:uid(),done:false,date:p.date};
@@ -2626,14 +2645,17 @@ function planForm(plan,options){
       o.date=dates.date;o.endDate=dates.endDate;
       o.subjectName=(fd.get('subjectName')||'').trim()||subject.name;
       if(unit==='custom')o.unitName=fd.get('unitName');
-      return assignment.save(o,fd.has('memberCanEdit'));
+      return assignment.save(o,fd.has('memberCanEdit'),fd.has('sendAssignmentNotice'));
     }
     if(plan&&plan.managed){
       o.subjectName=subject.name;
       if(unit==='custom')o.unitName=fd.get('unitName');
       return memberScheduleChange('plan','edit',plan,{entry:o});
     }
-    if(!plan)S.plans.push(o);
+    if(!plan){
+      S.plans.push(o);
+      if(memberView&&fd.has('sendAssignmentNotice'))memberView.assignmentNotices.add(o.id);
+    }
     if(usingReview){
       if(review){
         review.studyDate=reviewDate;

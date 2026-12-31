@@ -864,9 +864,14 @@ button.hrow .r { margin-inline-start: auto; }
 .alert-switch-state { display: inline-flex; align-items: center; flex: none; gap: 8px; color: var(--sub); font-size: .75rem; }
 .alert-switch-state i { position: relative; width: 42px; height: 25px; border-radius: 999px; background: #d7dfed; }
 .alert-switch-state i::after { content: ""; position: absolute; inset: 3px auto 3px 3px; width: 19px; border-radius: 50%; background: white; box-shadow: 0 1px 3px #24345b38; }
-.alert-switch[aria-checked="true"] .alert-switch-state { color: var(--accent-ink); }
-.alert-switch[aria-checked="true"] i { background: var(--accent-ink); }
-.alert-switch[aria-checked="true"] i::after { transform: translateX(17px); }
+.alert-switch[aria-checked="true"] .alert-switch-state, .assignment-notice input:checked + .alert-switch-state { color: var(--accent-ink); }
+.alert-switch[aria-checked="true"] i, .assignment-notice input:checked + .alert-switch-state i { background: var(--accent-ink); }
+.alert-switch[aria-checked="true"] i::after, .assignment-notice input:checked + .alert-switch-state i::after { transform: translateX(17px); }
+.assignment-notice { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 44px; margin-top: 10px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: .875rem; font-weight: 650; cursor: pointer; }
+.assignment-notice input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.assignment-notice input:focus-visible + .alert-switch-state { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.assignment-notice-on, .assignment-notice input:checked + .alert-switch-state .assignment-notice-off { display: none; }
+.assignment-notice input:checked + .alert-switch-state .assignment-notice-on { display: inline; }
 .settings-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
 .settings-actions button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 5px; border: 1px solid var(--line); border-radius: 13px; background: white; color: var(--sub); font-size: .875rem; font-weight: 650; }
 .settings-actions button svg { width: 16px; height: 16px; }

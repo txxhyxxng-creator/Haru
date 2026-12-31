@@ -281,20 +281,21 @@
         return;
       }
       var id = record ? record.entry.id : key(), creationId = record ? '' : key();
-      function change(operation, entry, memberCanEdit) {
+      function change(operation, entry, memberCanEdit, sendAssignmentNotice) {
         return request({ action: 'schedule', uid: member.uid, id: id, creationId: creationId, kind: kind, operation: operation,
-          version: record ? record.version : '', entry: entry, memberCanEdit: memberCanEdit }).then(function () {
+          version: record ? record.version : '', entry: entry, memberCanEdit: memberCanEdit, sendAssignmentNotice: sendAssignmentNotice }).then(function (result) {
           if (!panel.isConnected || state.selected !== member.uid || state.tab !== 'members') return;
           var first = entry && (entry.startDate || entry.date);
           if (first && (first > state.date || (kind === 'routine' ? !PlannerSchedule.isScheduled(entry, state.date) : state.date > helpers.planEnd(entry)))) state.date = first;
-          loadCalendar(member.uid, operation === 'remove' ? '일정을 삭제했어요.' : record ? '일정을 수정했어요.' : '일정을 추가했어요.');
+          var confirmation = operation === 'remove' ? '일정을 삭제했어요.' : record ? '일정을 수정했어요.' : '일정을 추가했어요.';
+          loadCalendar(member.uid, scheduleConfirmation(confirmation, result));
         });
       }
       calendarUI.openAssignment(kind, { date: draft.date, endDate: draft.endDate, pointer: pointer, trigger: element, entry: record ? record.entry : null,
         assignment: {
           memberName: memberName(member), subjects: calendar.subjects, categories: calendar.categories, units: calendar.units, weekStart: calendar.weekStart,
           showPermission: !record || record.source === 'admin', memberCanEdit: record && record.memberCanEdit,
-          save: function (entry, memberCanEdit) { return change(record ? 'edit' : 'create', entry, memberCanEdit); },
+          save: function (entry, memberCanEdit, sendAssignmentNotice) { return change(record ? 'edit' : 'create', entry, memberCanEdit, sendAssignmentNotice); },
           remove: record ? function () { return change('remove'); } : null,
           removePrompt: memberName(member) + ' 회원의 일정을 삭제할까요?'
         }
@@ -464,6 +465,10 @@
     function iconChoices(selected) {
       return option('', '기본', selected) + Object.keys(helpers.itemIcons).map(function (id) { return option(id, helpers.itemIcons[id], selected); }).join('');
     }
+    function scheduleConfirmation(message, result) {
+      var notice = helpers.assignmentNoticeMessage(result.assignmentNotice);
+      return notice ? message + ' ' + notice : message;
+    }
     function routineForm(date, element) {
       var form = '<form data-admin-form="routine" data-id="' + key() + '" data-creation="' + key() + '">' +
         '<p class="admin-editor-member">' + esc(memberName(state.calendar.member)) + '</p>' +
@@ -474,7 +479,7 @@
         }).join('') + '</div><div data-repeat="interval" hidden>' + input('interval', '며칠에 한 번', 2, 'number') + '</div>' +
         select('routineIcon', '아이콘', iconChoices('')) +
         '<details class="routine-reminder"><summary>알림 설정</summary>' + input('remindAt', '알림 시간 (선택)', '', 'time') + '</details>' +
-        '<label class="admin-check"><input type="checkbox" name="memberCanEdit"><span>회원 수정·삭제 허용</span></label>' +
+        '<label class="admin-check"><input type="checkbox" name="memberCanEdit"><span>회원 수정·삭제 허용</span></label>' + helpers.assignmentNoticeField() +
         '<div class="admin-dialog-actions"><button type="submit" class="btn primary">일정 추가</button></div></form>';
       openDialog('루틴 추가', form, element);
     }
@@ -487,10 +492,10 @@
       entry.days = data.getAll('days').map(Number); entry.interval = Number(data.get('interval'));
       var member = state.calendar.member;
       var payload = { action: 'schedule', id: form.dataset.id, uid: member.uid, kind: 'routine', operation: 'create',
-        creationId: form.dataset.creation, memberCanEdit: data.has('memberCanEdit'), entry: entry };
-      submit(payload, function () {
+        creationId: form.dataset.creation, memberCanEdit: data.has('memberCanEdit'), sendAssignmentNotice: data.has('sendAssignmentNotice'), entry: entry };
+      submit(payload, function (result) {
         state.date = entry.startDate;
-        loadCalendar(member.uid, '일정을 추가했어요.');
+        loadCalendar(member.uid, scheduleConfirmation('일정을 추가했어요.', result));
       });
     }
 
@@ -658,7 +663,7 @@
       current.setAttribute('aria-busy', 'true');
       current.querySelectorAll('button').forEach(function (button) { button.disabled = true; });
       current.querySelector('[data-admin-error]').hidden = true;
-      request(payload).then(function () { closeDialog(false); success(); }).catch(function (error) {
+      request(payload).then(function (result) { closeDialog(false); success(result); }).catch(function (error) {
         if (dialog !== current) return;
         current.removeAttribute('aria-busy');
         current.querySelectorAll('button').forEach(function (button) { button.disabled = false; });

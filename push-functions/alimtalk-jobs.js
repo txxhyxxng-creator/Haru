@@ -147,7 +147,7 @@ async function dispatchJob(db, config, doc, now, log, send = sendAlimtalk) {
     if (!config.assignmentTemplateId) return;
     const data = await loadSchedule(db, job.uid, ref => ref.get());
     const record = data?.entries.get(job.kind + '_' + job.id);
-    if (record && clock.test(record.entry.remindAt || '') && job.runAt >= data.notBefore && now - job.runAt < 15 * minute) {
+    if (record && job.runAt >= data.notBefore && now - job.runAt < 15 * minute) {
       await deliverOnce(db, config, config.assignmentTemplateId, {
         '#{관리자닉네임}': job.adminNickname || '하루 관리자',
         '#{계획종류}': kinds[job.kind], '#{계획명}': planTitle(record, data), '#{일정}': assignmentDate(job.kind, record.entry)

@@ -336,8 +336,8 @@ async function changeSchedule(db, uid, actor, data, operator, now, viewRef) {
     }
     const source = previous?.source || (existing ? 'member' : 'admin');
     const memberCanEdit = source === 'member' || (operator && !viewRef ? data.memberCanEdit === true : previous.memberCanEdit);
-    const notify = operation === 'create' && operator && Number.isFinite(scheduleAlertStart(accountSnap.data())) &&
-      /^([01]\d|2[0-3]):[0-5]\d$/.test(data.entry?.remindAt || '') &&
+    const requested = operation === 'create' && operator && data.sendAssignmentNotice === true;
+    const notify = requested && Number.isFinite(scheduleAlertStart(accountSnap.data())) &&
       (await tx.get(db.collection(phones).doc(uid))).exists;
     const adminNickname = notify ? nicknameOf((await tx.get(db.collection('users').doc(actor))).data()) : '';
     let catalog, customUnit;
@@ -355,8 +355,10 @@ async function changeSchedule(db, uid, actor, data, operator, now, viewRef) {
     tx.set(ref, record);
     markAlimtalkChange(tx, db, uid);
     if (notify) addAssignment(tx, db, uid, kind, id, adminNickname);
-    if (operator) audit(tx, db, actor, { target: uid, kind, entryId: id, operation, memberView: !!viewRef }, now);
-    return customUnit ? { ...record, customUnit } : record;
+    const assignmentNotice = requested ? (notify ? 'queued' : 'skipped') : '';
+    if (operator) audit(tx, db, actor, { target: uid, kind, entryId: id, operation, memberView: !!viewRef,
+      ...(assignmentNotice && { assignmentNotice }) }, now);
+    return { ...record, ...(customUnit && { customUnit }), ...(assignmentNotice && { assignmentNotice }) };
   });
 }
 
@@ -412,12 +414,13 @@ async function openMemberView(db, member, actor, now) {
       records: Object.fromEntries(records.docs.map(doc => [doc.id, doc.data()])) };
   });
 }
-async function saveMemberView(db, ref, actor, changes, now) {
+async function saveMemberView(db, ref, actor, changes, assignmentNotices, now) {
   if (!changes || typeof changes !== 'object' || Array.isArray(changes)) invalid('저장할 항목을 확인해 주세요.');
   const fields = Object.keys(changes);
   if (!fields.length || fields.some(field => !memberFields.includes(field) || !safeMemberField(field, changes[field]?.value))) {
     invalid('하루 데이터와 앱 설정만 저장할 수 있어요.');
   }
+  const requested = new Set(array(assignmentNotices));
   return db.runTransaction(async tx => {
     const view = checkMemberView(await tx.get(ref), actor);
     const account = db.collection('users').doc(view.target);
@@ -432,11 +435,11 @@ async function saveMemberView(db, ref, actor, changes, now) {
       if (changes[field].version !== currentVersion) {
         throw new HttpsError('aborted', '다른 곳에서 같은 항목을 변경했어요. 회원 화면을 다시 열어 주세요.');
       }
-      if (field === 'plans' || field === 'items') {
+      if (requested.size && (field === 'plans' || field === 'items')) {
         const known = new Set(array(state[field]).map(entry => entry?.id));
         for (const entry of value) {
           const kind = field === 'plans' ? 'plan' : entry.type;
-          if (!known.has(entry.id) && kinds.includes(kind) && /^([01]\d|2[0-3]):[0-5]\d$/.test(entry.remindAt || '')) added.push({ kind, id: entry.id });
+          if (requested.has(entry.id) && !known.has(entry.id) && kinds.includes(kind)) added.push({ kind, id: entry.id });
         }
       }
       state[field] = value;
@@ -451,8 +454,10 @@ async function saveMemberView(db, ref, actor, changes, now) {
     tx.set(account, { json, updatedAt }, { merge: true });
     if (saved.some(field => field === 'plans' || field === 'items' || field === 'done')) markAlimtalkChange(tx, db, view.target);
     if (notify) for (const entry of added) addAssignment(tx, db, view.target, entry.kind, entry.id, adminNickname);
-    audit(tx, db, actor, { target: view.target, kind: 'memberView', entryId: ref.id, operation: 'save', fields: saved }, now);
-    return { versions };
+    const assignmentNotice = added.length ? (notify ? 'queued' : 'skipped') : '';
+    audit(tx, db, actor, { target: view.target, kind: 'memberView', entryId: ref.id, operation: 'save', fields: saved,
+      ...(assignmentNotice && { assignmentNotice }) }, now);
+    return { versions, ...(assignmentNotice && { assignmentNotice }) };
   });
 }
 async function closeMemberView(db, ref, actor, now) {
@@ -593,7 +598,7 @@ async function plannerAdmin(request, { db, authClient, now }) {
     case 'openMemberView': return openMemberView(db, await loadMember(data.uid, authClient), actor, now);
     case 'saveMemberView': case 'editInMemberView': case 'closeMemberView': {
       const ref = db.collection(collections.memberViews).doc(identifier(data.session));
-      if (data.action === 'saveMemberView') return saveMemberView(db, ref, actor, data.changes, now);
+      if (data.action === 'saveMemberView') return saveMemberView(db, ref, actor, data.changes, data.assignmentNotices, now);
       if (data.action === 'closeMemberView') return closeMemberView(db, ref, actor, now);
       return editInMemberView(db, ref, actor, data.change, now);
     }
